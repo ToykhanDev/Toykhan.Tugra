@@ -35,4 +35,25 @@ public abstract class LinearBarcode
 
     /// <summary>The modules to leave blank at the right of the last bar.</summary>
     public int QuietZoneRight { get; }
+
+    /// <summary>Writes the barcode as an SVG image, its quiet zones included.</summary>
+    /// <param name="options">How to write it; null for the defaults of <see cref="SvgOptions"/>.</param>
+    /// <returns>The SVG document, with lines that end with a line feed.</returns>
+    /// <exception cref="ArgumentException">The foreground is transparent or is the background.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
+    public string ToSvg(SvgOptions? options = null) => SvgWriter.Write(this, options);
+
+    /// <summary>
+    /// Writes the barcode to a stream as the SVG image of <see cref="ToSvg"/>, in UTF-8 without a byte order mark. The stream is left open.
+    /// </summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="options">How to write it; null for the defaults of <see cref="SvgOptions"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to, or the foreground is transparent or is the background.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
+    public void WriteSvg(Stream stream, SvgOptions? options = null)
+    {
+        SvgWriter.Check(stream);
+        SvgWriter.WriteTo(stream, ToSvg(options));
+    }
 }

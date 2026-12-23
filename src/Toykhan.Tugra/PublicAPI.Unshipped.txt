@@ -50,3 +50,28 @@ Toykhan.Tugra.Ean13Digit.Ean13Digit() -> void
 Toykhan.Tugra.Ean13Digit.Ean13Digit(char Digit, int Module) -> void
 Toykhan.Tugra.Ean13Digit.Module.get -> int
 Toykhan.Tugra.Ean13Digit.Module.init -> void
+static Toykhan.Tugra.CodeColor.Black.get -> Toykhan.Tugra.CodeColor
+static Toykhan.Tugra.CodeColor.White.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Pixel = 0 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Point = 1 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Millimetre = 2 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Centimetre = 3 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Inch = 4 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgOptions
+Toykhan.Tugra.SvgOptions.QuietZone.get -> int?
+Toykhan.Tugra.SvgOptions.QuietZone.init -> void
+Toykhan.Tugra.SvgOptions.ModuleSize.get -> double?
+Toykhan.Tugra.SvgOptions.ModuleSize.init -> void
+Toykhan.Tugra.SvgOptions.Unit.get -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgOptions.Unit.init -> void
+Toykhan.Tugra.SvgOptions.BarHeight.get -> int?
+Toykhan.Tugra.SvgOptions.BarHeight.init -> void
+Toykhan.Tugra.SvgOptions.Foreground.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgOptions.Foreground.init -> void
+Toykhan.Tugra.SvgOptions.Background.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgOptions.Background.init -> void
+Toykhan.Tugra.QrCode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
+Toykhan.Tugra.QrCode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
+Toykhan.Tugra.LinearBarcode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
+Toykhan.Tugra.LinearBarcode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
