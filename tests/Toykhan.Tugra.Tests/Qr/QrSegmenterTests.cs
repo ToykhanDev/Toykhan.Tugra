@@ -46,6 +46,7 @@ public class QrSegmenterTests
     [InlineData("A1111111", 1, "A1 N7")] // at the end, numeric before alphanumeric
     [InlineData("a111", 1, "B1 N3")] // numeric before byte
     [InlineData("aAAAAAA", 10, "B1 A6")] // alphanumeric before byte
+    [InlineData("aAAAA11111", 1, "B5 N5")] // the last segments are compared in whole bits: B1 A9 is shorter only by a fraction
     public void A_tie_is_broken_in_a_fixed_order(string text, int version, string expected)
     {
         Assert.Equal(expected, Split(text, version));

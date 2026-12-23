@@ -161,6 +161,15 @@ public class QrDataEncoderTests
     }
 
     [Fact]
+    public void Nothing_fits_the_smallest_version_without_segments()
+    {
+        var (version, segments) = QrDataEncoder.Choose([], QrErrorCorrection.High, 1, 40, "data");
+
+        Assert.Equal(1, version);
+        Assert.Empty(segments);
+    }
+
+    [Fact]
     public void MinVersion_is_respected()
     {
         var (version, segments) = QrDataEncoder.Choose("1"u8, QrErrorCorrection.Medium, 5, 40, "data");

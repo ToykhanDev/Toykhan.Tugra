@@ -34,6 +34,12 @@ public class ReedSolomonTests
     }
 
     [Fact]
+    public void The_remainder_of_no_data_is_zeros()
+    {
+        Assert.Equal(new byte[10], ReedSolomon.Remainder([], 10));
+    }
+
+    [Fact]
     public void A_codeword_with_its_remainder_divides_the_generator()
     {
         foreach (var (data, eccCount) in RandomBlocks())
