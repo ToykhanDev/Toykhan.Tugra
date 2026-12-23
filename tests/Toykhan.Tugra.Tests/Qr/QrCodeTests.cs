@@ -130,6 +130,7 @@ public class QrCodeTests
 
             Assert.Equal("text", error.ParamName);
             Assert.StartsWith($"The text has an unpaired surrogate at index {index}.", error.Message);
+            Assert.Equal(index, Assert.IsType<EncoderFallbackException>(error.InnerException).Index);
         }
     }
 
@@ -153,17 +154,21 @@ public class QrCodeTests
     }
 
     [Theory]
-    [InlineData(1, 40, 8, "Mask must be between 0 and 7, or null.")]
-    [InlineData(0, 40, null, "MinVersion must be between 1 and 40.")]
-    [InlineData(1, 41, null, "MaxVersion must be between 1 and 40.")]
-    [InlineData(10, 9, null, "MinVersion 10 is above MaxVersion 9.")]
-    public void An_option_out_of_range_is_named_with_its_limit(int min, int max, int? mask, string message)
+    [InlineData(1, 40, 8, "Mask must be between 0 and 7, or null.", 8)]
+    [InlineData(1, 40, -1, "Mask must be between 0 and 7, or null.", -1)]
+    [InlineData(0, 40, null, "MinVersion must be between 1 and 40.", 0)]
+    [InlineData(41, 41, null, "MinVersion must be between 1 and 40.", 41)]
+    [InlineData(1, 0, null, "MaxVersion must be between 1 and 40.", 0)]
+    [InlineData(1, 41, null, "MaxVersion must be between 1 and 40.", 41)]
+    [InlineData(10, 9, null, "MinVersion 10 is above MaxVersion 9.", 10)]
+    public void An_option_out_of_range_is_named_with_its_limit_and_value(int min, int max, int? mask, string message, int value)
     {
         var options = new QrOptions { MinVersion = min, MaxVersion = max, Mask = mask };
 
         var error = Assert.Throws<ArgumentOutOfRangeException>(() => QrCode.Encode("Shelf B-12", options));
 
         Assert.StartsWith(message, error.Message);
+        Assert.Equal(value, error.ActualValue);
     }
 
     [Theory]
@@ -177,6 +182,7 @@ public class QrCodeTests
 
         Assert.Equal("options", error.ParamName);
         Assert.StartsWith("ErrorCorrection must be Low, Medium, Quartile or High.", error.Message);
+        Assert.Equal((QrErrorCorrection)level, error.ActualValue);
     }
 
     [Fact]
@@ -249,6 +255,7 @@ public class QrCodeTests
 
         Assert.Equal(paramName, error.ParamName);
         Assert.StartsWith($"{paramName} must be between 0 and 20.", error.Message);
+        Assert.Equal(paramName == "x" ? x : y, error.ActualValue);
     }
 
     private static bool[] Modules(QrCode code) =>

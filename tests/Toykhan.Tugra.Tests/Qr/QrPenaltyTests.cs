@@ -176,11 +176,21 @@ public class QrPenaltyTests
     }
 
     // The first text has one mask with the lowest penalty, mask 2; for the second, masks 5 and 6 are equally low. The third is put in version
-    // 7, where the version blocks are part of what is scored: without them mask 0 would win.
+    // 7, where the version blocks are part of what is scored: without them mask 0 would win. Then each of the eight masks wins once, so that
+    // none of them can be left out. For the last text, rule 4 decides: mask 0 scores 344 and mask 6 scores 348, ten of which are of rule 4,
+    // so that without it mask 6 would win.
     [Theory]
     [InlineData("Shelf 2", 1, 1, 2)]
     [InlineData("Shelf 196", 1, 2, 5)]
     [InlineData("Shelf 140", 7, 1, 2)]
+    [InlineData("Shelf 1", 1, 1, 0)]
+    [InlineData("Shelf 10", 1, 1, 1)]
+    [InlineData("Shelf 168", 1, 1, 3)]
+    [InlineData("Shelf 36", 1, 1, 4)]
+    [InlineData("Shelf 118", 1, 1, 5)]
+    [InlineData("Shelf 18", 1, 1, 6)]
+    [InlineData("Shelf 24", 1, 1, 7)]
+    [InlineData("Shelf 209", 1, 1, 0)]
     public void The_lowest_penalty_wins_and_a_tie_takes_the_lower_mask(string text, int minVersion, int winners, int mask)
     {
         var fixedMasks = Enumerable.Range(0, 8)

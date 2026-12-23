@@ -226,6 +226,26 @@ public class QrDataEncoderTests
         Assert.Equal(40, QrDataEncoder.Choose(digits, QrErrorCorrection.Low, 1, 40, "data").Version);
     }
 
+    // The capacity of version 39 at level Low in the table of the tutorial: the largest data that must not be taken for version 40.
+    [Fact]
+    public void The_most_digits_of_version_39_are_not_taken_for_version_40()
+    {
+        var digits = Encoding.ASCII.GetBytes(new string('1', 6743));
+
+        Assert.Equal(39, QrDataEncoder.Choose(digits, QrErrorCorrection.Low, 1, 40, "data").Version);
+    }
+
+    [Fact]
+    public void Data_that_no_symbol_holds_is_refused_with_the_largest_version_allowed()
+    {
+        var error = Assert.Throws<ArgumentException>(() => QrDataEncoder.Choose(
+            Encoding.ASCII.GetBytes(new string('a', 8000)), QrErrorCorrection.Medium, 1, 9, "data"));
+
+        Assert.Equal("data", error.ParamName);
+        Assert.StartsWith(
+            "The data is 8000 bytes and needs 64012 bits; a QR code of version 9 at level Medium holds 1456 bits.", error.Message);
+    }
+
     [Fact]
     public void Data_that_no_symbol_holds_is_refused_with_the_same_message()
     {
