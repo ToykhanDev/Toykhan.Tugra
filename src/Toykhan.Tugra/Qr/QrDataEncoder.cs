@@ -8,6 +8,9 @@ internal static class QrDataEncoder
     private const int ModeBits = 4;
     private const int TerminatorBits = 4;
 
+    // The digits of the largest symbol; every other mode holds fewer bytes.
+    private const int MaxDataLength = 7089;
+
     // The two codewords that fill the rest of the symbol, in turn.
     private const byte FirstPadding = 0xEC;
     private const byte SecondPadding = 0x11;
@@ -79,7 +82,7 @@ internal static class QrDataEncoder
         }
 
         // The terminator, cut short at the end of the symbol, and the zeros up to the next codeword are there already.
-        var used = (Math.Min(position + TerminatorBits, capacity) + 7) / 8;
+        var used = (position + TerminatorBits + 7) / 8;
         for (var i = used; i < codewords.Length; i++)
         {
             codewords[i] = (i - used) % 2 == 0 ? FirstPadding : SecondPadding;
@@ -100,10 +103,13 @@ internal static class QrDataEncoder
     {
         IReadOnlyList<QrSegment> segments = [];
         var bits = 0;
-        for (var version = minVersion; version <= maxVersion; version++)
+
+        // Data that no symbol holds is split only once, for the number of bits that the message names.
+        var first = data.Length > MaxDataLength ? maxVersion : minVersion;
+        for (var version = first; version <= maxVersion; version++)
         {
             // The segment headers, and with them the shortest segments, change only at versions 10 and 27.
-            if (version == minVersion || version is 10 or 27)
+            if (version == first || version is 10 or 27)
             {
                 segments = QrSegmenter.Split(data, version);
                 bits = BitLength(data, segments, version);

@@ -109,20 +109,26 @@ public class QrDataEncoderTests
         Assert.Equal("segments", error.ParamName);
     }
 
+    // The expected bits are written out by hand: the headers and the payload of every segment, and nothing else.
     [Theory]
-    [InlineData("8675309")]
-    [InlineData("HELLO WORLD")]
-    [InlineData("Order 1024: 3 books, shelf B-12")]
-    public void BitLength_is_what_DataCodewords_writes(string text)
+    [InlineData("8675309", "0001 0000000111 1101100011 1000010010 1001")]
+    [InlineData("HELLO WORLD", "0010 000001011 01100001011 01111000110 10001011100 10110111000 10011010100 001101")]
+    [InlineData("a12345678901", "0100 00000001 01100001 0001 0000001011 0001111011 0111001000 1100010101 0000001")]
+    public void BitLength_is_what_DataCodewords_writes(string text, string expected)
     {
         var data = Encoding.UTF8.GetBytes(text);
-        var segments = QrSegmenter.Split(data, 5);
+        var segments = QrSegmenter.Split(data, 1);
+        var bits = expected.Replace(" ", "", StringComparison.Ordinal);
 
-        var codewords = QrDataEncoder.DataCodewords(data, segments, 5, QrErrorCorrection.Low);
-        var length = QrDataEncoder.BitLength(data, segments, 5);
+        var codewords = QrDataEncoder.DataCodewords(data, segments, 1, QrErrorCorrection.Low);
 
-        // After the data come the terminator, the zeros up to the codeword and then the first padding codeword.
-        Assert.Equal(0xEC, codewords[(length + 4 + 7) / 8]);
+        Assert.Equal(bits.Length, QrDataEncoder.BitLength(data, segments, 1));
+
+        // After the data there are only the terminator, the zeros up to the codeword and the padding.
+        var head = bits + "0000";
+        head = head.PadRight((head.Length + 7) / 8 * 8, '0');
+        var padding = Enumerable.Range(0, codewords.Length - (head.Length / 8)).Select(i => i % 2 == 0 ? "11101100" : "00010001");
+        Assert.Equal(head + string.Concat(padding), Bits(codewords));
     }
 
     [Fact]
@@ -161,7 +167,7 @@ public class QrDataEncoderTests
     }
 
     [Fact]
-    public void Nothing_fits_the_smallest_version_without_segments()
+    public void Empty_data_takes_the_smallest_version_and_no_segments()
     {
         var (version, segments) = QrDataEncoder.Choose([], QrErrorCorrection.High, 1, 40, "data");
 
@@ -210,6 +216,40 @@ public class QrDataEncoderTests
 
         Assert.Equal("text", error.ParamName);
         Assert.StartsWith("The data is 181 bytes and needs 1460 bits; a QR code of version 9 at level Medium holds 1456 bits.", error.Message);
+    }
+
+    [Fact]
+    public void The_most_digits_that_any_symbol_holds_still_fit()
+    {
+        var digits = Encoding.ASCII.GetBytes(new string('1', 7089));
+
+        Assert.Equal(40, QrDataEncoder.Choose(digits, QrErrorCorrection.Low, 1, 40, "data").Version);
+    }
+
+    [Fact]
+    public void Data_that_no_symbol_holds_is_refused_with_the_same_message()
+    {
+        var digits = Encoding.ASCII.GetBytes(new string('1', 7090));
+
+        var error = Assert.Throws<ArgumentException>(() => QrDataEncoder.Choose(digits, QrErrorCorrection.Low, 1, 40, "data"));
+
+        Assert.Equal("data", error.ParamName);
+        Assert.StartsWith(
+            "The data is 7090 bytes and needs 23652 bits; a QR code of version 40 at level Low holds 23648 bits.", error.Message);
+    }
+
+    // Splitting allocates a byte for every byte of the data, so data that cannot fit must not be split for each group of versions.
+    [Fact]
+    public void Data_that_no_symbol_holds_is_split_only_once()
+    {
+        var data = new byte[1_000_000];
+        Assert.Throws<ArgumentException>(() => QrDataEncoder.Choose(data, QrErrorCorrection.Low, 1, 40, "data"));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<ArgumentException>(() => QrDataEncoder.Choose(data, QrErrorCorrection.Low, 1, 40, "data"));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, data.Length, (2 * data.Length) - 1);
     }
 
     private static byte[] Codewords(string text, int version, QrErrorCorrection level)
