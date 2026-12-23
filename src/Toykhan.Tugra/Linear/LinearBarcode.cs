@@ -16,7 +16,10 @@ public abstract class LinearBarcode
         QuietZoneRight = quietZoneRight;
     }
 
-    /// <summary>What the barcode holds: for <see cref="Code128"/> the text that was encoded.</summary>
+    /// <summary>
+    /// What the barcode holds: for <see cref="Code128"/> the text that was encoded, for <see cref="Ean13"/> the 13 digits, the check digit
+    /// included.
+    /// </summary>
     public string Text { get; }
 
     /// <summary>

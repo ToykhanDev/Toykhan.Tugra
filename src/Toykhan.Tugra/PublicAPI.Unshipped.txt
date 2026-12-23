@@ -40,3 +40,13 @@ Toykhan.Tugra.LinearBarcode.QuietZoneLeft.get -> int
 Toykhan.Tugra.LinearBarcode.QuietZoneRight.get -> int
 Toykhan.Tugra.LinearBarcode.Text.get -> string!
 Toykhan.Tugra.LinearBarcode.Widths.get -> System.Collections.Generic.IReadOnlyList<int>!
+static Toykhan.Tugra.Ean13.Encode(string! digits) -> Toykhan.Tugra.Ean13!
+Toykhan.Tugra.Ean13
+Toykhan.Tugra.Ean13.Digits.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Tugra.Ean13Digit>!
+Toykhan.Tugra.Ean13Digit
+Toykhan.Tugra.Ean13Digit.Digit.get -> char
+Toykhan.Tugra.Ean13Digit.Digit.init -> void
+Toykhan.Tugra.Ean13Digit.Ean13Digit() -> void
+Toykhan.Tugra.Ean13Digit.Ean13Digit(char Digit, int Module) -> void
+Toykhan.Tugra.Ean13Digit.Module.get -> int
+Toykhan.Tugra.Ean13Digit.Module.init -> void
