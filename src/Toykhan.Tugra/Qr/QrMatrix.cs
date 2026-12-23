@@ -58,8 +58,12 @@ internal sealed class QrMatrix
     /// <summary>The modules that hold codewords and remainder bits.</summary>
     internal int DataModuleCount { get; }
 
-    /// <summary>Whether a module is dark.</summary>
-    internal bool this[int x, int y] => _modules[x, y];
+    /// <summary>Whether a module is dark. Setting it does not change whether it is a function module.</summary>
+    internal bool this[int x, int y]
+    {
+        get => _modules[x, y];
+        set => _modules[x, y] = value;
+    }
 
     /// <summary>Whether a module belongs to a function pattern or to an area reserved for the format or version.</summary>
     internal bool IsFunction(int x, int y) => _function[x, y];

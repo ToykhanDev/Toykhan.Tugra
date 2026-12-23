@@ -15,3 +15,20 @@ Toykhan.Tugra.QrErrorCorrection.High = 3 -> Toykhan.Tugra.QrErrorCorrection
 Toykhan.Tugra.QrErrorCorrection.Low = 0 -> Toykhan.Tugra.QrErrorCorrection
 Toykhan.Tugra.QrErrorCorrection.Medium = 1 -> Toykhan.Tugra.QrErrorCorrection
 Toykhan.Tugra.QrErrorCorrection.Quartile = 2 -> Toykhan.Tugra.QrErrorCorrection
+static Toykhan.Tugra.QrCode.Encode(string! text, Toykhan.Tugra.QrOptions? options = null) -> Toykhan.Tugra.QrCode!
+static Toykhan.Tugra.QrCode.Encode(System.ReadOnlySpan<byte> data, Toykhan.Tugra.QrOptions? options = null) -> Toykhan.Tugra.QrCode!
+Toykhan.Tugra.QrCode
+Toykhan.Tugra.QrCode.ErrorCorrection.get -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrCode.IsDark(int x, int y) -> bool
+Toykhan.Tugra.QrCode.Mask.get -> int
+Toykhan.Tugra.QrCode.Size.get -> int
+Toykhan.Tugra.QrCode.Version.get -> int
+Toykhan.Tugra.QrOptions
+Toykhan.Tugra.QrOptions.ErrorCorrection.get -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrOptions.ErrorCorrection.init -> void
+Toykhan.Tugra.QrOptions.Mask.get -> int?
+Toykhan.Tugra.QrOptions.Mask.init -> void
+Toykhan.Tugra.QrOptions.MaxVersion.get -> int
+Toykhan.Tugra.QrOptions.MaxVersion.init -> void
+Toykhan.Tugra.QrOptions.MinVersion.get -> int
+Toykhan.Tugra.QrOptions.MinVersion.init -> void
