@@ -92,6 +92,17 @@ public class SvgTests
         }
     }
 
+    // The longest text gives some 720,000 modules and bars of some 108,000: comparing the rows module by module would take minutes.
+    [Fact(Timeout = 30_000)]
+    public async Task The_longest_barcode_is_written_without_comparing_its_rows()
+    {
+        var code = Code128.Encode(new string('~', 65_535));
+
+        var svg = await Task.Run(() => code.ToSvg());
+
+        Assert.Equal((code.Widths.Count + 1) / 2, Svg.Rectangles(svg).Count);
+    }
+
     [Theory]
     [InlineData(SvgUnit.Pixel, "px")]
     [InlineData(SvgUnit.Point, "pt")]

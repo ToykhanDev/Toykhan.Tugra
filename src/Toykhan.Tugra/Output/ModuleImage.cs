@@ -17,13 +17,17 @@ internal sealed class ModuleImage
     private readonly int _left;
     private readonly int _top;
 
-    private ModuleImage(Func<int, int, bool> content, int contentWidth, int contentHeight, int left, int top, int width, int height)
+    // All rows of a barcode are its bars, which need no comparing: there may be a hundred thousand of them, each very wide.
+    private readonly bool _rowsAlike;
+
+    private ModuleImage(Func<int, int, bool> content, int contentWidth, int contentHeight, int left, int top, int width, int height, bool rowsAlike = false)
     {
         _content = content;
         _contentWidth = contentWidth;
         _contentHeight = contentHeight;
         _left = left;
         _top = top;
+        _rowsAlike = rowsAlike;
         Width = width;
         Height = height;
     }
@@ -55,7 +59,7 @@ internal sealed class ModuleImage
             start += code.Widths[i];
         }
 
-        return new ModuleImage((x, _) => bars[x], bars.Length, barHeight, quietLeft, 0, width, barHeight);
+        return new ModuleImage((x, _) => bars[x], bars.Length, barHeight, quietLeft, 0, width, barHeight, rowsAlike: true);
     }
 
     /// <summary>The image of a QR code with the quiet zone of the options, or the standard one.</summary>
@@ -93,6 +97,11 @@ internal sealed class ModuleImage
     /// <summary>Whether two rows have the same modules.</summary>
     internal bool RowEquals(int y1, int y2)
     {
+        if (_rowsAlike)
+        {
+            return true;
+        }
+
         // The quiet zones at the sides are alike in every row.
         for (var x = _left; x < _left + _contentWidth; x++)
         {
