@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Looks at .github/workflows/ci.yml for the rules that it has to keep, and shows that each rule is one that the check can break, by breaking a
-# copy of the file in the way that the rule is about. The file is read as text (a job is a key of two spaces under "jobs:"; comments are left
-# out), so a check is only as good as the layout of the file; GitHub itself parses the YAML, and that is not done here.
+# copy of the file in the way that the rule is about. The file is read as text (a job is a key of two spaces under "jobs:"; the comments of
+# YAML are left out, but a line that starts with "#" inside a block of text, after "|" or ">", is a part of that text and is kept), so a check
+# is only as good as the layout of the file; GitHub itself parses the YAML, and that is not done here.
 #
 # The rules:
 #   1. Every action is used by the full commit that it was pinned to, with the version in a comment.
@@ -13,8 +14,8 @@
 #   5. It runs on pull_request and on a push of main only, and the secret is named in one line, which gives it to the scan.
 #   6. Nothing switches a job or a step off or hides its failure: the only condition is that of the upload after a failure, and there is no
 #      continue-on-error, "||", "set +e", "shell:" or "defaults:".
-#   7. The head of each job and each step that builds, tests or checks are exactly the text that is written here, so that a change of one of
-#      them is made in both files.
+#   7. The head of each job, the list of its steps, its checkout and each step that builds, tests or checks are exactly the text that is
+#      written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -27,17 +28,27 @@ trap 'rm -rf "$work"' EXIT
 
 failures=0
 
+# code_lines <file>: the lines of a file without the comments of YAML. A line of a block of text (after "|" or ">") is never a comment, even if
+# it starts with "#": GitHub works out the expressions in it, and a folded block joins it to the command.
+code_lines() {
+    awk '
+        { indent = match($0, /[^ ]/) - 1 }
+        block && (indent < 0 || indent > key) { print; next }
+        { block = 0 }
+        /^ *#/ { next }
+        /(:|^ *-) +[|>][0-9+-]*( +#.*)? *$/ { block = 1; key = match($0, /[^ -]/) - 1 }
+        { print }
+    ' "$1"
+}
+
 # job_lines <workflow file> <job>: the lines of a job, without the comments.
 job_lines() {
-    awk -v job="$2" '
+    code_lines "$1" | awk -v job="$2" '
         /^[^ #]/ { in_jobs = ($0 == "jobs:"); current = ""; next }
         in_jobs && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { current = $1; sub(/:$/, "", current); next }
         in_jobs && current == job { print }
-    ' "$1" | grep -v '^[[:space:]]*#'
+    '
 }
-
-# code_lines <file>: the lines of a file that are not comments.
-code_lines() { grep -v '^[[:space:]]*#' "$1"; }
 
 # problems_pins <file>: actions that are not pinned by a commit with a version comment.
 problems_pins() {
@@ -63,6 +74,17 @@ step_lines() {
     job_lines "$1" "$2" | grep -v '^[[:space:]]*$' | FIRST="      - $3" awk '/^      - / { inside = ($0 == ENVIRON["FIRST"]) } inside'
 }
 
+# without_pins: replaces the commit and the version of a pinned action, which problems_pins looks at, with "<pin>".
+without_pins() { sed -E 's|@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$|@<pin>|'; }
+
+# step_list <workflow file> <job>: the first line of each step of a job.
+step_list() { job_lines "$1" "$2" | grep -E '^      -( |$)' | without_pins; }
+
+# checkout_lines <workflow file> <job>: the lines of the steps that check the repository out.
+checkout_lines() {
+    job_lines "$1" "$2" | grep -v '^[[:space:]]*$' | awk '/^      -( |$)/ { inside = /uses: actions\/checkout@/ } inside' | without_pins
+}
+
 # same <what it is> <the text that is there>: compares with the text on stdin.
 same() {
     local wanted
@@ -75,7 +97,7 @@ problems_guard() {
     local file=$1 found
     found=$(code_lines "$file" | awk '/^on:/ { inside = 1; next } /^[^ ]/ { inside = 0 } inside && NF { print }')
     [ "$found" = $'  pull_request:\n  push:\n    branches: [main]' ] || echo "the triggers are not pull_request and a push of main alone"
-    found=$(code_lines "$file" | grep -E 'secrets|TUGRA_FORBIDDEN_PATTERNS')
+    found=$(code_lines "$file" | grep -i -E 'secrets|TUGRA_FORBIDDEN_PATTERNS')
     [ "$found" = '          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}' ] || echo "the secret is used elsewhere"
     found=$(code_lines "$file" | grep -E '^[[:space:]]*(-[[:space:]]+)?if:')
     [ "$found" = '        if: failure()' ] &&
@@ -114,6 +136,19 @@ problems_build() {
           - { name: windows-x64, runner: windows-2025 }
           - { name: macos-arm64, runner: macos-15 }
     steps:
+EOT
+    same "the steps of the job build-test" "$(step_list "$1" build-test)" <<'EOT'
+      - uses: actions/checkout@<pin>
+      - uses: actions/setup-dotnet@<pin>
+      - name: Build
+      - name: Test
+      - name: Upload the crash and hang data of the tests
+EOT
+    same "the checkout of the job build-test" "$(checkout_lines "$1" build-test)" <<'EOT'
+      - uses: actions/checkout@<pin>
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 EOT
     same "the step of the build" "$(step_lines "$1" build-test 'name: Build')" <<'EOT'
       - name: Build
@@ -154,6 +189,24 @@ problems_policy() {
       IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
     steps:
 EOT
+    same "the steps of the job policy" "$(step_list "$1" policy)" <<'EOT'
+      - uses: actions/checkout@<pin>
+      - name: Work out the commit range
+      - name: Commit identity
+      - name: Commit messages
+      - name: Forbidden patterns
+      - uses: actions/setup-dotnet@<pin>
+      - name: Dependency licenses
+      - name: Hook tests
+      - name: Workflow tests
+EOT
+    same "the checkout of the job policy" "$(checkout_lines "$1" policy)" <<'EOT'
+      - uses: actions/checkout@<pin>
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+EOT
     same "the step of the commit range" "$(step_lines "$1" policy 'name: Work out the commit range')" <<'EOT'
       - name: Work out the commit range
         run: |
@@ -177,6 +230,7 @@ EOT
           status=0
           for commit in $(git rev-list "$RANGE"); do
             git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            # Merge commits keep git's own header; the attribution rule applies to them as well.
             mode=""
             if [ "$(git rev-list --parents -n 1 "$commit" | wc -w)" -gt 2 ]; then
               mode="--attribution-only"
@@ -315,6 +369,24 @@ broken "a system that is excluded again is found" 's|^        include:$|        
     problems_build "the head of the job build-test"
 broken "a filtered test run is found" 's|--blame-crash |--filter Name~X &|' problems_build "the step of the tests"
 broken "a shallow history of the build is found" '0,/fetch-depth: 0/{/fetch-depth: 0/d}' problems_build "build-test does not read the whole history"
+
+broken "a comment inside the folded test command is found" 's|^        run: >$|&\n          # both frameworks are run|' \
+    problems_build "the step of the tests"
+broken "a comment between the lines of the test command is found" 's|^          --blame-crash |          # why\n&|' \
+    problems_build "the step of the tests"
+broken "a secret named in a comment of a script is found" 's|^          bash tools/check-forbidden.sh --all$|&\n          # ${{ toJSON(secrets) }}|' \
+    problems_guard "the secret is used elsewhere"
+broken "all the secrets under another case are found" 's|^  DOTNET_NOLOGO: "true"$|&\n  ALL: ${{ toJSON(Secrets) }}|' \
+    problems_guard "the secret is used elsewhere"
+broken "a policy checkout of another branch is found" 's|^          ref: .*$|          ref: main|' \
+    problems_policy "the checkout of the job policy"
+broken "a build checkout of another branch is found" \
+    '0,/persist-credentials: false/s|^          persist-credentials: false$|&\n          ref: main|' \
+    problems_build "the checkout of the job build-test"
+broken "a step added to the build is found" 's|^      - name: Build$|      - run: git checkout main\n&|' \
+    problems_build "the steps of the job build-test"
+broken "a step added to the checks is found" 's|^      - name: Commit identity$|      - run: git checkout main\n&|' \
+    problems_policy "the steps of the job policy"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
