@@ -10,3 +10,8 @@ Toykhan.Tugra.CodeColor.CodeColor() -> void
 Toykhan.Tugra.CodeColor.CodeColor(byte R, byte G, byte B, byte A = 255) -> void
 Toykhan.Tugra.CodeColor.R.get -> byte
 Toykhan.Tugra.CodeColor.R.init -> void
+Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.High = 3 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Low = 0 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Medium = 1 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Quartile = 2 -> Toykhan.Tugra.QrErrorCorrection
