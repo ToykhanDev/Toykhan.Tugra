@@ -1,0 +1,7 @@
+# Build tools referenced by the library project. They are not dependencies of the published package
+# (PrivateAssets="all"), so the MIT rule for runtime dependencies does not apply to them.
+# One package id per line.
+Nerdbank.GitVersioning
+Microsoft.CodeAnalysis.PublicApiAnalyzers
+# The SDK adds this one itself to a project that is marked as trimmable and AOT compatible; it is used while building only.
+Microsoft.NET.ILLink.Tasks

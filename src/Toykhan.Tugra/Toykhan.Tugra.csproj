@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Toykhan.Tugra</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <!-- The package. The version comes from version.json (Nerdbank.GitVersioning): a build of a tag that matches publicReleaseRefSpec has exactly
+       that version, and any other build has a suffix with the commit, so that it is not taken for a release. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Toykhan.Tugra</PackageId>
+    <Authors>Toykhan</Authors>
+    <Copyright>Copyright (c) 2026 Toykhan</Copyright>
+    <Description>QR code, Code 128 and EAN-13 encoder with SVG and PNG output. No dependencies.</Description>
+    <PackageTags>qr qrcode barcode code128 ean13 svg png</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ToykhanDev/Toykhan.Tugra</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ToykhanDev/Toykhan.Tugra</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- Source Link is in the SDK: the repository and the commit are written to the package, and the symbols package (snupkg) lets a debugger fetch
+         the sources from GitHub. Files that git does not track (those that the build generates) are embedded in the symbols. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- The packing checks that the assets of the package fit together. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- Build tools only: the library has no runtime dependency. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toykhan.Tugra.Tests" />
+  </ItemGroup>
+
+</Project>
