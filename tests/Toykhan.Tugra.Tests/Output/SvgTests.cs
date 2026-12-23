@@ -218,6 +218,37 @@ public class SvgTests
         }
     }
 
+    // The background is white. The same color in both is refused at any opacity; a see-through foreground of that color is refused only over a
+    // fully opaque background, and a foreground that differs in one channel is another color.
+    [Theory]
+    [InlineData(255, 255, 255, 128, 128, true)]
+    [InlineData(255, 255, 255, 255, 254, false)]
+    [InlineData(0, 255, 255, 255, 255, false)]
+    [InlineData(255, 0, 255, 255, 255, false)]
+    [InlineData(255, 255, 0, 255, 255, false)]
+    public void Only_a_foreground_that_cannot_differ_from_a_white_background_is_refused(
+        byte red, byte green, byte blue, byte alpha, byte backgroundAlpha, bool refused)
+    {
+        var options = new SvgOptions
+        {
+            Foreground = new CodeColor(red, green, blue, alpha),
+            Background = new CodeColor(255, 255, 255, backgroundAlpha),
+        };
+
+        var error = Record.Exception(() => QrCode.Encode(Text).ToSvg(options));
+
+        if (refused)
+        {
+            var argument = Assert.IsType<ArgumentException>(error);
+            Assert.Equal("options", argument.ParamName);
+            Assert.StartsWith("The foreground and the background are the same color", argument.Message);
+        }
+        else
+        {
+            Assert.Null(error);
+        }
+    }
+
     // What is behind a transparent background is not known, so the color it names does not count.
     [Fact]
     public void A_foreground_of_the_color_of_a_transparent_background_is_allowed()
@@ -268,19 +299,21 @@ public class SvgTests
         Assert.All(bars, bar => Assert.Equal((0, 69), (bar.Y, bar.Height)));
     }
 
-    // The quiet rows and columns hold nothing to write: going through them one by one would take minutes for so wide a quiet zone.
-    [Fact(Timeout = 30_000)]
-    public async Task The_widest_quiet_zone_is_written_without_going_through_it()
+    // The quiet rows and columns hold nothing to write: going through them one by one would take minutes for so wide a quiet zone. Version 1
+    // has few groups of rows; the 177 of version 40 also show that the columns at the sides are not gone through for each group.
+    [Theory(Timeout = 30_000)]
+    [InlineData(1, 1_073_741_813)]
+    [InlineData(2_300, 1_073_741_735)]
+    public async Task The_widest_quiet_zone_is_written_without_going_through_it(int characters, int quiet)
     {
-        const int Quiet = 1_073_741_813;
-        var code = QrCode.Encode("a");
+        var code = QrCode.Encode(new string('a', characters));
 
-        var svg = await Task.Run(() => code.ToSvg(new SvgOptions { QuietZone = Quiet }));
+        var svg = await Task.Run(() => code.ToSvg(new SvgOptions { QuietZone = quiet }));
 
         Assert.Contains("viewBox=\"0 0 2147483647 2147483647\"", svg);
         var near = Svg.Rectangles(code.ToSvg(new SvgOptions { QuietZone = 0 }));
         var far = Svg.Rectangles(svg);
-        Assert.Equal(near.Select(r => (r.X + Quiet, r.Y + Quiet, r.Width, r.Height)), far.Select(r => (r.X, r.Y, r.Width, r.Height)));
+        Assert.Equal(near.Select(r => (r.X + quiet, r.Y + quiet, r.Width, r.Height)), far.Select(r => (r.X, r.Y, r.Width, r.Height)));
     }
 
     // The bars are one group of rows, however high they are.
