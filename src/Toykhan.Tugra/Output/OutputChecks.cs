@@ -6,7 +6,7 @@ namespace Toykhan.Tugra;
 internal static class OutputChecks
 {
     /// <summary>Refuses colors with which the code would not be seen.</summary>
-    /// <exception cref="ArgumentException">The foreground is transparent or is the background.</exception>
+    /// <exception cref="ArgumentException">The foreground is transparent, or has the color of the background that it cannot differ from.</exception>
     internal static void Colors(CodeColor foreground, CodeColor background)
     {
         if (foreground.A == 0)
@@ -14,7 +14,9 @@ internal static class OutputChecks
             throw new ArgumentException("The foreground is transparent; the code would not be seen.", "options");
         }
 
-        if (foreground == background)
+        // Over an opaque background a see-through foreground of the same color gives that color again.
+        var hidden = background.A == 255 && (foreground.R, foreground.G, foreground.B) == (background.R, background.G, background.B);
+        if (foreground == background || hidden)
         {
             throw new ArgumentException("The foreground and the background are the same color; the code would not be seen.", "options");
         }

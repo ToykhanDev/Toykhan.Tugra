@@ -239,6 +239,31 @@ public class PngTests
     }
 
     [Fact]
+    public void A_see_through_foreground_of_the_color_of_an_opaque_background_is_refused_for_a_png()
+    {
+        var options = new PngOptions { Foreground = new CodeColor(255, 255, 255, 128) };
+        Action[] writes = [() => QrCode.Encode(Text).ToPng(options), () => Code128.Encode(Text).ToPng(options)];
+
+        foreach (var write in writes)
+        {
+            var error = Assert.Throws<ArgumentException>(write);
+
+            Assert.Equal("options", error.ParamName);
+            Assert.StartsWith("The foreground and the background are the same color", error.Message);
+        }
+    }
+
+    [Fact]
+    public void A_foreground_of_the_color_of_a_transparent_background_is_allowed_for_a_png()
+    {
+        var options = new PngOptions { Foreground = CodeColor.White, Background = new CodeColor(255, 255, 255, 0) };
+
+        var png = QrCode.Encode(Text).ToPng(options);
+
+        Assert.Equal([options.Background, options.Foreground], TestPng.Read(png).Palette);
+    }
+
+    [Fact]
     public void A_quiet_zone_or_bar_height_out_of_range_is_refused_for_a_png()
     {
         var bars = Code128.Encode(Text);

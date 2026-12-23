@@ -108,20 +108,21 @@ internal static class SvgWriter
     }
 
     // Rows that repeat are one group, and each run of dark modules of a group is one rectangle: a bar of a barcode is one rectangle, and no
-    // lines show between modules that touch.
+    // lines show between modules that touch. The quiet zones are not gone through: they may be some two thousand million modules wide.
     private static void AppendRectangles(StringBuilder svg, ModuleImage image)
     {
-        var top = 0;
-        while (top < image.Height)
+        var content = image.Content;
+        var top = content.Top;
+        while (top < content.Bottom)
         {
             var bottom = top + 1;
-            while (bottom < image.Height && image.RowEquals(top, bottom))
+            while (bottom < content.Bottom && image.RowEquals(top, bottom))
             {
                 bottom++;
             }
 
-            var x = 0;
-            while (x < image.Width)
+            var x = content.Left;
+            while (x < content.Right)
             {
                 if (!image.IsDark(x, top))
                 {
@@ -130,7 +131,7 @@ internal static class SvgWriter
                 }
 
                 var left = x;
-                while (x < image.Width && image.IsDark(x, top))
+                while (x < content.Right && image.IsDark(x, top))
                 {
                     x++;
                 }

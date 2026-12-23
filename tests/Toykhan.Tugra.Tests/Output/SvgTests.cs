@@ -204,6 +204,31 @@ public class SvgTests
     }
 
     [Fact]
+    public void A_see_through_foreground_of_the_color_of_an_opaque_background_is_refused()
+    {
+        var options = new SvgOptions { Foreground = new CodeColor(255, 255, 255, 128) };
+        Action[] writes = [() => QrCode.Encode(Text).ToSvg(options), () => Code128.Encode(Text).ToSvg(options)];
+
+        foreach (var write in writes)
+        {
+            var error = Assert.Throws<ArgumentException>(write);
+
+            Assert.Equal("options", error.ParamName);
+            Assert.StartsWith("The foreground and the background are the same color", error.Message);
+        }
+    }
+
+    // What is behind a transparent background is not known, so the color it names does not count.
+    [Fact]
+    public void A_foreground_of_the_color_of_a_transparent_background_is_allowed()
+    {
+        var svg = QrCode.Encode(Text).ToSvg(
+            new SvgOptions { Foreground = CodeColor.White, Background = new CodeColor(255, 255, 255, 0) });
+
+        Assert.Contains(" fill=\"#FFFFFF\"/>", svg);
+    }
+
+    [Fact]
     public void QuietZone_zero_is_allowed_and_minus_one_is_refused()
     {
         var code = QrCode.Encode(Text);
@@ -243,11 +268,39 @@ public class SvgTests
         Assert.All(bars, bar => Assert.Equal((0, 69), (bar.Y, bar.Height)));
     }
 
+    // The quiet rows and columns hold nothing to write: going through them one by one would take minutes for so wide a quiet zone.
+    [Fact(Timeout = 30_000)]
+    public async Task The_widest_quiet_zone_is_written_without_going_through_it()
+    {
+        const int Quiet = 1_073_741_813;
+        var code = QrCode.Encode("a");
+
+        var svg = await Task.Run(() => code.ToSvg(new SvgOptions { QuietZone = Quiet }));
+
+        Assert.Contains("viewBox=\"0 0 2147483647 2147483647\"", svg);
+        var near = Svg.Rectangles(code.ToSvg(new SvgOptions { QuietZone = 0 }));
+        var far = Svg.Rectangles(svg);
+        Assert.Equal(near.Select(r => (r.X + Quiet, r.Y + Quiet, r.Width, r.Height)), far.Select(r => (r.X, r.Y, r.Width, r.Height)));
+    }
+
+    // The bars are one group of rows, however high they are.
+    [Fact(Timeout = 30_000)]
+    public async Task The_highest_bars_are_written()
+    {
+        var code = Code128.Encode("a");
+
+        var svg = await Task.Run(() => code.ToSvg(new SvgOptions { BarHeight = int.MaxValue }));
+
+        Assert.All(Svg.Rectangles(svg), bar => Assert.Equal((0, int.MaxValue), (bar.Y, bar.Height)));
+    }
+
     // Fifteen percent of the whole width, the quiet zones included, rounded up, and not under 50: 605 modules give 90.75 and 585 give 87.75.
     [Theory]
     [InlineData(50, null, 605, 91)]
     [InlineData(50, 0, 585, 88)]
     [InlineData(1, null, 66, 50)]
+    [InlineData(32, null, 407, 62)]
+    [InlineData(35, null, 440, 66)]
     public void Code128_default_height_follows_the_width(int characters, int? quietZone, int width, int height)
     {
         var svg = Code128.Encode(new string('a', characters)).ToSvg(new SvgOptions { QuietZone = quietZone });

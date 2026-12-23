@@ -39,7 +39,7 @@ public abstract class LinearBarcode
     /// <summary>Writes the barcode as an SVG image, its quiet zones included.</summary>
     /// <param name="options">How to write it; null for the defaults of <see cref="SvgOptions"/>.</param>
     /// <returns>The SVG document, with lines that end with a line feed.</returns>
-    /// <exception cref="ArgumentException">The foreground is transparent or is the background.</exception>
+    /// <exception cref="ArgumentException">The foreground is transparent or has the color of the background.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public string ToSvg(SvgOptions? options = null) => SvgWriter.Write(this, options);
 
@@ -49,7 +49,9 @@ public abstract class LinearBarcode
     /// <param name="stream">The stream to write to.</param>
     /// <param name="options">How to write it; null for the defaults of <see cref="SvgOptions"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
-    /// <exception cref="ArgumentException">The stream cannot be written to, or the foreground is transparent or is the background.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream cannot be written to, or the foreground is transparent or has the color of the background.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public void WriteSvg(Stream stream, SvgOptions? options = null)
     {
@@ -63,7 +65,7 @@ public abstract class LinearBarcode
     /// <param name="options">How to write it; null for the defaults of <see cref="PngOptions"/>.</param>
     /// <returns>The bytes of the PNG file.</returns>
     /// <exception cref="ArgumentException">
-    /// The foreground is transparent or is the background, or a side of the image would be above 16384 pixels.
+    /// The foreground is transparent or has the color of the background, or a side of the image would be above 16384 pixels.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public byte[] ToPng(PngOptions? options = null) => PngWriter.Write(this, options);
@@ -73,7 +75,8 @@ public abstract class LinearBarcode
     /// <param name="options">How to write it; null for the defaults of <see cref="PngOptions"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The stream cannot be written to, the foreground is transparent or is the background, or a side of the image would be above 16384 pixels.
+    /// The stream cannot be written to, the foreground is transparent or has the color of the background,
+    /// or a side of the image would be above 16384 pixels.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public void WritePng(Stream stream, PngOptions? options = null)

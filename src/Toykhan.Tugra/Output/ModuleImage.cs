@@ -38,6 +38,12 @@ internal sealed class ModuleImage
     /// <summary>The modules from top to bottom.</summary>
     internal int Height { get; }
 
+    /// <summary>
+    /// The columns and rows inside the quiet zones, from <c>Left</c> and <c>Top</c> up to but not including <c>Right</c> and <c>Bottom</c>.
+    /// No module outside them is dark, so there is nothing to write there, however wide the quiet zones are.
+    /// </summary>
+    internal (int Left, int Top, int Right, int Bottom) Content => (_left, _top, _left + _contentWidth, _top + _contentHeight);
+
     /// <summary>The image of a QR code with a quiet zone on every side.</summary>
     internal static ModuleImage Of(QrCode code, int quietZone)
     {

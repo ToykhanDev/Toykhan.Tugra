@@ -24,7 +24,10 @@ public sealed record SvgOptions
     /// </summary>
     public int? BarHeight { get; init; }
 
-    /// <summary>The color of the dark modules, black unless set. It may not be transparent or that of the background.</summary>
+    /// <summary>
+    /// The color of the dark modules, black unless set. It may not be transparent or that of the background,
+    /// and over an opaque background its red, green and blue may not be those of the background, whatever its alpha.
+    /// </summary>
     public CodeColor Foreground { get; init; } = CodeColor.Black;
 
     /// <summary>The color behind the code, white unless set. A transparent one, of alpha 0, is not drawn.</summary>
