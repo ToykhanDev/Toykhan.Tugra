@@ -13,6 +13,8 @@
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <!-- An independent reader (Apache-2.0) that reads back what the library writes, through its public API only. -->
+    <PackageReference Include="ZXing.Net" />
   </ItemGroup>
 
   <ItemGroup>
