@@ -103,7 +103,7 @@ public sealed class QrCode
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public void WriteSvg(Stream stream, SvgOptions? options = null)
     {
-        SvgWriter.Check(stream);
+        OutputChecks.WritableStream(stream);
         SvgWriter.WriteTo(stream, ToSvg(options));
     }
 
@@ -129,7 +129,7 @@ public sealed class QrCode
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
     public void WritePng(Stream stream, PngOptions? options = null)
     {
-        SvgWriter.Check(stream);
+        OutputChecks.WritableStream(stream);
         var png = ToPng(options);
         stream.Write(png, 0, png.Length);
     }

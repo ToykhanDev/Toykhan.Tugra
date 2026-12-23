@@ -10,8 +10,9 @@ public sealed record SvgOptions
     public int? QuietZone { get; init; }
 
     /// <summary>
-    /// The size of a module in <see cref="Unit"/>, above 0; with it the image has a width and a height. Null, which is the default, leaves
-    /// them out, so that the image takes the size of the place where it is shown.
+    /// The size of a module in <see cref="Unit"/>, above 0; with it the image has a width and a height, which are written with at most four
+    /// decimals and have to be finite and at least 0.0001. Null, which is the default, leaves them out, so that the image takes the size of
+    /// the place where it is shown.
     /// </summary>
     public double? ModuleSize { get; init; }
 

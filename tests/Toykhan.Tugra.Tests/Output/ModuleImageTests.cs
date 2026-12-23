@@ -64,6 +64,32 @@ public class ModuleImageTests
         }
 
         Assert.All(Svg.Rectangles(Code128.Encode("Order 1024").ToSvg()), bar => Assert.Equal((0, 50), (bar.Y, bar.Height)));
+
+        // A group ends at the first row that differs, or at the bottom of the content.
+        var content = symbol.Content;
+        Assert.Equal(20, bars.GroupEnd(0));
+        for (var top = content.Top; top < content.Bottom; top++)
+        {
+            var end = top + 1;
+            while (end < content.Bottom && symbol.RowEquals(top, end))
+            {
+                end++;
+            }
+
+            Assert.Equal(end, symbol.GroupEnd(top));
+        }
+    }
+
+    // The rows of a barcode are its bars: the end of their group is known without walking them. Walking int.MaxValue rows a thousand times
+    // would take minutes.
+    [Fact(Timeout = 30_000)]
+    public async Task The_group_of_the_highest_bars_ends_without_walking_its_rows()
+    {
+        var bars = ModuleImage.Of(Code128.Encode("a"), 10, 10, int.MaxValue);
+
+        var ends = await Task.Run(() => Enumerable.Range(0, 1_000).Select(_ => bars.GroupEnd(0)).ToList());
+
+        Assert.All(ends, end => Assert.Equal(int.MaxValue, end));
     }
 
     // Found by search: the two rows differ in one column only, at one end of the content.

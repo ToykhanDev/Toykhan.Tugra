@@ -20,7 +20,8 @@ internal sealed class ModuleImage
     // All rows of a barcode are its bars, which need no comparing: there may be a hundred thousand of them, each very wide.
     private readonly bool _rowsAlike;
 
-    private ModuleImage(Func<int, int, bool> content, int contentWidth, int contentHeight, int left, int top, int width, int height, bool rowsAlike = false)
+    private ModuleImage(
+        Func<int, int, bool> content, int contentWidth, int contentHeight, int left, int top, int width, int height, bool rowsAlike = false)
     {
         _content = content;
         _contentWidth = contentWidth;
@@ -118,6 +119,24 @@ internal sealed class ModuleImage
         }
 
         return true;
+    }
+
+    /// <summary>The row below a group of rows that are alike and start at a row of the content: at most the bottom of the content.</summary>
+    internal int GroupEnd(int top)
+    {
+        // All rows of a barcode are alike, and there may be two thousand million of them: they are not walked.
+        if (_rowsAlike)
+        {
+            return Content.Bottom;
+        }
+
+        var bottom = top + 1;
+        while (bottom < Content.Bottom && RowEquals(top, bottom))
+        {
+            bottom++;
+        }
+
+        return bottom;
     }
 
     // 15 percent of the width, rounded up, in whole numbers.

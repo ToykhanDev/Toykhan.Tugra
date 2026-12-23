@@ -23,6 +23,8 @@ public sealed record PngOptions
     /// <summary>
     /// The color of the dark modules, black unless set. It may not be transparent or that of the background,
     /// and over an opaque background its red, green and blue may not be those of the background, whatever its alpha.
+    /// A pixel of a dark module has this color in place of the background: through a half transparent one the surface that the image is put
+    /// on is seen, not <see cref="Background"/>, whereas in the SVG form it is painted over the background.
     /// </summary>
     public CodeColor Foreground { get; init; } = CodeColor.Black;
 

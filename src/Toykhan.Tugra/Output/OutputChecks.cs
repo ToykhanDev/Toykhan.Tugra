@@ -2,11 +2,28 @@ using System.Globalization;
 
 namespace Toykhan.Tugra;
 
-/// <summary>The checks of the options that every written form of a code has; all of them come from the parameter <c>options</c>.</summary>
+/// <summary>
+/// The checks that the written forms of a code share: of the stream that one is written to, and of the options, whose errors all name the
+/// parameter <c>options</c>.
+/// </summary>
 internal static class OutputChecks
 {
+    /// <summary>Refuses a stream that nothing can be written to; it is called before the image is made.</summary>
+    /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
+    internal static void WritableStream(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanWrite)
+        {
+            throw new ArgumentException("The stream cannot be written to.", nameof(stream));
+        }
+    }
+
     /// <summary>Refuses colors with which the code would not be seen.</summary>
-    /// <exception cref="ArgumentException">The foreground is transparent, or has the color of the background that it cannot differ from.</exception>
+    /// <exception cref="ArgumentException">
+    /// The foreground is transparent, is the background, or has the red, green and blue of an opaque background.
+    /// </exception>
     internal static void Colors(CodeColor foreground, CodeColor background)
     {
         if (foreground.A == 0)

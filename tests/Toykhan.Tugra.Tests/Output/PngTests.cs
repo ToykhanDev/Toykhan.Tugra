@@ -317,6 +317,22 @@ public class PngTests
         }
     }
 
+    // The stream is looked at before the PNG is made: with options that are refused too, the error is that of the stream.
+    [Fact]
+    public void A_stream_is_refused_before_the_png_is_made()
+    {
+        var code = QrCode.Encode(Text);
+        var bars = Code128.Encode(Text);
+        var options = new PngOptions { ModulePixels = 0 };
+        using var readOnly = new MemoryStream([], writable: false);
+
+        foreach (var write in new Action<Stream>[] { stream => code.WritePng(stream, options), stream => bars.WritePng(stream, options) })
+        {
+            Assert.Equal("stream", Assert.Throws<ArgumentNullException>(() => write(null!)).ParamName);
+            Assert.Equal("stream", Assert.Throws<ArgumentException>(() => write(readOnly)).ParamName);
+        }
+    }
+
     [Fact]
     public void No_png_is_written_when_the_options_are_refused()
     {

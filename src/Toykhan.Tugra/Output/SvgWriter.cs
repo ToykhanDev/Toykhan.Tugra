@@ -34,16 +34,6 @@ internal static class SvgWriter
         stream.Write(bytes, 0, bytes.Length);
     }
 
-    /// <summary>Refuses a stream that nothing can be written to, before the SVG is made.</summary>
-    internal static void Check(Stream stream)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        if (!stream.CanWrite)
-        {
-            throw new ArgumentException("The stream cannot be written to.", nameof(stream));
-        }
-    }
-
     private static string Write(ModuleImage image, SvgOptions options)
     {
         var unit = options.Unit switch
@@ -115,12 +105,7 @@ internal static class SvgWriter
         var top = content.Top;
         while (top < content.Bottom)
         {
-            var bottom = top + 1;
-            while (bottom < content.Bottom && image.RowEquals(top, bottom))
-            {
-                bottom++;
-            }
-
+            var bottom = image.GroupEnd(top);
             var x = content.Left;
             while (x < content.Right)
             {

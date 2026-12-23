@@ -438,6 +438,22 @@ public class SvgTests
         }
     }
 
+    // The stream is looked at before the SVG is made: with options that are refused too, the error is that of the stream.
+    [Fact]
+    public void A_stream_is_refused_before_the_svg_is_made()
+    {
+        var code = QrCode.Encode(Text);
+        var bars = Code128.Encode(Text);
+        var options = new SvgOptions { QuietZone = -1 };
+        using var readOnly = new MemoryStream([], writable: false);
+
+        foreach (var write in new Action<Stream>[] { stream => code.WriteSvg(stream, options), stream => bars.WriteSvg(stream, options) })
+        {
+            Assert.Equal("stream", Assert.Throws<ArgumentNullException>(() => write(null!)).ParamName);
+            Assert.Equal("stream", Assert.Throws<ArgumentException>(() => write(readOnly)).ParamName);
+        }
+    }
+
     [Fact]
     public void Nothing_is_written_when_the_options_are_refused()
     {
