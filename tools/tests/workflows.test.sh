@@ -260,14 +260,18 @@ broken() {
     expect "$1" "$("$3" "$copy")" "$4"
 }
 
-broken "an action that is used by a branch is found" 's|(uses: actions/checkout@)[0-9a-f]{40}|\1main|' problems_pins "an action is not pinned by a commit"
+broken "an action that is used by a branch is found" 's|(uses: actions/checkout@)[0-9a-f]{40}|\1main|' \
+    problems_pins "an action is not pinned by a commit"
 broken "a token that may write is found" 's|^  contents: read$|  contents: write|' problems_rights "not contents: read alone"
-broken "a job with permissions of its own is found" 's|^    name: policy$|    name: policy\n    permissions:\n      issues: write|' problems_rights "permissions of its own"
-broken "a checkout that keeps the credentials is found" 's|persist-credentials: false|persist-credentials: true|' problems_rights "keeps the credentials"
+broken "a job with permissions of its own is found" 's|^    name: policy$|    name: policy\n    permissions:\n      issues: write|' \
+    problems_rights "permissions of its own"
+broken "a checkout that keeps the credentials is found" 's|persist-credentials: false|persist-credentials: true|' \
+    problems_rights "keeps the credentials"
 broken "a system that is left out is found" '/name: windows-x64/d' problems_build "does not run on windows-x64"
 broken "a matrix that stops at the first failure is found" 's|fail-fast: false|fail-fast: true|' problems_build "stops the other systems"
 broken "a test run without the runtime of .NET 8 is found" '/dotnet-version: 8/d' problems_build "no runtime of .NET 8"
-broken "a test run of one framework is found" 's|dotnet test -c Release --no-build|dotnet test -c Release --no-build -f net10.0|' problems_build "one framework only"
+broken "a test run of one framework is found" 's|dotnet test -c Release --no-build|dotnet test -c Release --no-build -f net10.0|' \
+    problems_build "one framework only"
 broken "a job that does not build is found" '/dotnet build -c Release/d' problems_build "does not build"
 broken "a shallow history is found" '/fetch-depth: 0/d' problems_policy "whole history"
 broken "a missing identity check is found" '/check-identity.sh/d' problems_policy "identity"
@@ -282,24 +286,33 @@ broken "missing workflow tests are found" '/tests\/workflows.test.sh/d' problems
 broken "a run on pull_request_target is found" 's|^  pull_request:$|  pull_request_target:|' problems_guard "triggers"
 broken "a workflow without pull requests is found" '/^  pull_request:$/d' problems_guard "triggers"
 broken "a push of another branch is found" 's|branches: \[main\]|branches: [main, dev]|' problems_guard "triggers"
-broken "a secret given to the build is found" 's|^        run: dotnet build -c Release$|        env:\n          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}\n&|' problems_guard "the secret is used elsewhere"
-broken "all the secrets given at once are found" 's|^  DOTNET_NOLOGO: "true"$|&\n  ALL: ${{ toJSON(secrets) }}|' problems_guard "the secret is used elsewhere"
-broken "a secret that is printed is found" 's|^          bash tools/check-forbidden.sh --all$|&\n          echo "$TUGRA_FORBIDDEN_PATTERNS"|' problems_guard "the secret is used elsewhere"
+broken "a secret given to the build is found" \
+    's|^        run: dotnet build -c Release$|        env:\n          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}\n&|' \
+    problems_guard "the secret is used elsewhere"
+broken "all the secrets given at once are found" 's|^  DOTNET_NOLOGO: "true"$|&\n  ALL: ${{ toJSON(secrets) }}|' \
+    problems_guard "the secret is used elsewhere"
+broken "a secret that is printed is found" 's|^          bash tools/check-forbidden.sh --all$|&\n          echo "$TUGRA_FORBIDDEN_PATTERNS"|' \
+    problems_guard "the secret is used elsewhere"
 broken "a changed fork condition is found" 's|"\$IS_FORK" = "true"|"$IS_FORK" != "x"|' problems_policy "the step of the forbidden patterns"
 broken "a fork flag that is always set is found" 's|^      IS_FORK: .*$|      IS_FORK: "true"|' problems_policy "the head of the job policy"
 broken "a job that is switched off is found" 's|^    name: policy$|&\n    if: false|' problems_guard "a condition"
 broken "a step that is switched off is found" 's|^      - name: Hook tests$|&\n        if: false|' problems_guard "a condition"
-broken "a check that runs after a failure only is found" 's|^      - name: Dependency licenses$|&\n        if: failure()|' problems_guard "a condition"
+broken "a check that runs after a failure only is found" 's|^      - name: Dependency licenses$|&\n        if: failure()|' \
+    problems_guard "a condition"
 broken "a job whose failure does not count is found" 's|^    name: policy$|&\n    continue-on-error: true|' problems_guard "continue-on-error"
-broken "a step whose failure does not count is found" 's|^      - name: Hook tests$|&\n        continue-on-error: true|' problems_guard "continue-on-error"
+broken "a step whose failure does not count is found" 's|^      - name: Hook tests$|&\n        continue-on-error: true|' \
+    problems_guard "continue-on-error"
 broken "a failure that is swallowed is found" 's|bash tools/check-licenses.sh$|& \|\| true|' problems_guard "swallowed"
 broken "a shell without errexit is found" 's|^      - name: Dependency licenses$|&\n        shell: bash {0}|' problems_guard "shell of its own"
-broken "a license check whose status is lost is found" 's|bash tools/check-licenses.sh$|& \| cat|' problems_policy "the step of the dependency licenses"
+broken "a license check whose status is lost is found" 's|bash tools/check-licenses.sh$|& \| cat|' \
+    problems_policy "the step of the dependency licenses"
 broken "a hook test whose status is lost is found" 's|bash tools/tests/hooks.test.sh$|&; true|' problems_policy "the step of the hook tests"
 broken "a message check that always passes is found" 's|exit "\$status"|exit 0|' problems_policy "the step of the commit messages"
 broken "a range that is empty is found" 's|range="\$PR_BASE..\$PR_HEAD"|range="$PR_HEAD..$PR_HEAD"|' problems_policy "the step of the commit range"
-broken "a build on one system only is found" 's|runs-on: \$\{\{ matrix.runner \}\}|runs-on: ubuntu-24.04|' problems_build "the head of the job build-test"
-broken "a system that is excluded again is found" 's|^        include:$|        exclude:\n          - { name: windows-x64 }\n&|' problems_build "the head of the job build-test"
+broken "a build on one system only is found" 's|runs-on: \$\{\{ matrix.runner \}\}|runs-on: ubuntu-24.04|' \
+    problems_build "the head of the job build-test"
+broken "a system that is excluded again is found" 's|^        include:$|        exclude:\n          - { name: windows-x64 }\n&|' \
+    problems_build "the head of the job build-test"
 broken "a filtered test run is found" 's|--blame-crash |--filter Name~X &|' problems_build "the step of the tests"
 broken "a shallow history of the build is found" '0,/fetch-depth: 0/{/fetch-depth: 0/d}' problems_build "build-test does not read the whole history"
 
