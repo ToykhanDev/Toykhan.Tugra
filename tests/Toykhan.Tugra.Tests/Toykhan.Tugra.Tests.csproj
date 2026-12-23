@@ -21,6 +21,11 @@
     <ProjectReference Include="..\..\src\Toykhan.Tugra\Toykhan.Tugra.csproj" />
   </ItemGroup>
 
+  <!-- The content of the sample sheet, so that its codes are read back like all others. -->
+  <ItemGroup>
+    <Compile Include="..\..\samples\SampleSheet\Sheet.cs" Link="Samples\Sheet.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
