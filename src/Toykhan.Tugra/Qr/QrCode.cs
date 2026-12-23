@@ -9,8 +9,8 @@ namespace Toykhan.Tugra;
 /// </summary>
 public sealed class QrCode
 {
-    private const int LastVersion = 40;
-    private const int LastMask = 7;
+    // The bytes of version 40 at level Low, the most that any symbol holds.
+    private const int MostBytes = 2953;
 
     // Refuses what is not text, instead of writing a replacement character for it.
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -54,31 +54,21 @@ public sealed class QrCode
     public static QrCode Encode(string text, QrOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var checkedOptions = Checked(options);
 
-        byte[] data;
-        try
-        {
-            data = Utf8.GetBytes(text);
-        }
-        catch (EncoderFallbackException error)
-        {
-            var message = string.Create(CultureInfo.InvariantCulture, $"The text has an unpaired surrogate at index {error.Index}.");
-            throw new ArgumentException(message, nameof(text), error);
-        }
-
-        return EncodeBytes(data, options, nameof(text));
+        return EncodeBytes(ToUtf8(Utf8, text), checkedOptions, nameof(text));
     }
 
     /// <summary>
     /// Makes the QR code of bytes. They are written as they are, without an ECI header; runs of digits and of the alphanumeric characters in
     /// ASCII take the shorter modes.
     /// </summary>
-    /// <param name="data">The bytes, at least one.</param>
+    /// <param name="data">The bytes, at least one; a null array is taken as empty data.</param>
     /// <param name="options">How to encode them; null for the defaults of <see cref="QrOptions"/>.</param>
     /// <returns>The code.</returns>
     /// <exception cref="ArgumentException">The data is empty or does not fit a code of <see cref="QrOptions.MaxVersion"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
-    public static QrCode Encode(ReadOnlySpan<byte> data, QrOptions? options = null) => EncodeBytes(data, options, nameof(data));
+    public static QrCode Encode(ReadOnlySpan<byte> data, QrOptions? options = null) => EncodeBytes(data, Checked(options), nameof(data));
 #pragma warning restore RS0026
 
     /// <summary>Whether the module in a column and a row is dark.</summary>
@@ -94,11 +84,33 @@ public sealed class QrCode
         return Matrix[x, y];
     }
 
-    // The name is that of the parameter of the public method that has the data.
-    private static QrCode EncodeBytes(ReadOnlySpan<byte> data, QrOptions? options, string paramName)
+    /// <summary>The text of <see cref="Encode(string, QrOptions?)"/> as bytes of the encoding, which refuses a broken text.</summary>
+    /// <exception cref="ArgumentException">The text has half of a surrogate pair, or its bytes do not fit in an array.</exception>
+    internal static byte[] ToUtf8(Encoding encoding, string text)
     {
-        options ??= new QrOptions();
-        Check(options);
+        try
+        {
+            return encoding.GetBytes(text);
+        }
+        catch (EncoderFallbackException error)
+        {
+            var message = string.Create(CultureInfo.InvariantCulture, $"The text has an unpaired surrogate at index {error.Index}.");
+            throw new ArgumentException(message, nameof(text), error);
+        }
+        catch (ArgumentException error)
+        {
+            // The framework names no parameter of ours when the number of bytes passes the length of an array.
+            var message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The text of {text.Length} characters is too long: its UTF-8 form does not fit in an array, and a QR code holds at most "
+                + $"{MostBytes} bytes.");
+            throw new ArgumentException(message, nameof(text), error);
+        }
+    }
+
+    // The options have been checked; the name is that of the parameter of the public method that has the data.
+    private static QrCode EncodeBytes(ReadOnlySpan<byte> data, QrOptions options, string paramName)
+    {
         if (data.IsEmpty)
         {
             throw new ArgumentException($"The {paramName} is empty; a QR code needs at least one byte.", paramName);
@@ -110,21 +122,23 @@ public sealed class QrCode
         return QrEncoder.Encode(data, segments, level, version, options.Mask);
     }
 
-    private static void Check(QrOptions options)
+    // The options to use: the given ones, or the defaults, with every value in its range.
+    private static QrOptions Checked(QrOptions? options)
     {
+        options ??= new QrOptions();
         if (options.ErrorCorrection is < QrErrorCorrection.Low or > QrErrorCorrection.High)
         {
             throw OutOfRange(options.ErrorCorrection, $"ErrorCorrection must be Low, Medium, Quartile or High.");
         }
 
-        if (options.MinVersion is < 1 or > LastVersion)
+        if (options.MinVersion is < 1 or > QrTables.MaxVersion)
         {
-            throw OutOfRange(options.MinVersion, $"MinVersion must be between 1 and {LastVersion}.");
+            throw OutOfRange(options.MinVersion, $"MinVersion must be between 1 and {QrTables.MaxVersion}.");
         }
 
-        if (options.MaxVersion is < 1 or > LastVersion)
+        if (options.MaxVersion is < 1 or > QrTables.MaxVersion)
         {
-            throw OutOfRange(options.MaxVersion, $"MaxVersion must be between 1 and {LastVersion}.");
+            throw OutOfRange(options.MaxVersion, $"MaxVersion must be between 1 and {QrTables.MaxVersion}.");
         }
 
         if (options.MinVersion > options.MaxVersion)
@@ -132,10 +146,12 @@ public sealed class QrCode
             throw OutOfRange(options.MinVersion, $"MinVersion {options.MinVersion} is above MaxVersion {options.MaxVersion}.");
         }
 
-        if (options.Mask is < 0 or > LastMask)
+        if (options.Mask is < 0 or >= QrMask.Count)
         {
-            throw OutOfRange(options.Mask, $"Mask must be between 0 and {LastMask}, or null.");
+            throw OutOfRange(options.Mask, $"Mask must be between 0 and {QrMask.Count - 1}, or null.");
         }
+
+        return options;
     }
 
     // The parameter is that of both Encode methods.

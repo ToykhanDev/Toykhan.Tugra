@@ -3,8 +3,6 @@ namespace Toykhan.Tugra;
 /// <summary>Builds the symbol of segments of data: the codewords, the patterns, the mask and the description of both.</summary>
 internal static class QrEncoder
 {
-    private const int Masks = 8;
-
     /// <summary>The code of the segments, in a symbol of the version and level.</summary>
     /// <param name="data">The bytes that the segments are runs of.</param>
     /// <param name="segments">The segments, each of which holds only what its mode can.</param>
@@ -27,7 +25,7 @@ internal static class QrEncoder
         var best = Masked(unmasked, level, 0);
         var bestMask = 0;
         var lowest = QrPenalty.Score(best);
-        for (var candidate = 1; candidate < Masks; candidate++)
+        for (var candidate = 1; candidate < QrMask.Count; candidate++)
         {
             var matrix = Masked(unmasked, level, candidate);
             var score = QrPenalty.Score(matrix);

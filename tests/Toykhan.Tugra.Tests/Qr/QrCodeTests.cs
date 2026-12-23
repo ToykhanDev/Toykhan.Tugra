@@ -185,6 +185,50 @@ public class QrCodeTests
         Assert.Equal((QrErrorCorrection)level, error.ActualValue);
     }
 
+    // The options are looked at before the text is written as UTF-8, and an empty or a broken text before the symbols are tried.
+    [Fact]
+    public void Options_are_refused_before_the_text_is_looked_at()
+    {
+        var options = new QrOptions { Mask = 8 };
+
+        foreach (var text in new[] { "", "raf " + (char)0xD83D, new string('a', 8000) })
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => QrCode.Encode(text, options));
+
+            Assert.Equal("options", error.ParamName);
+        }
+    }
+
+    [Fact]
+    public void A_broken_text_is_refused_before_one_that_does_not_fit()
+    {
+        var error = Assert.Throws<ArgumentException>(() => QrCode.Encode(new string('a', 8000) + (char)0xD800));
+
+        Assert.StartsWith("The text has an unpaired surrogate at index 8000.", error.Message);
+    }
+
+    // A text whose UTF-8 form passes the length of an array would take gigabytes; the encoding stands in for it here.
+    [Fact]
+    public void A_text_whose_UTF8_form_no_array_holds_is_refused_with_the_limit()
+    {
+        var error = Assert.Throws<ArgumentException>(() => QrCode.ToUtf8(new OverflowingEncoding(), "Shelf B-12"));
+
+        Assert.Equal("text", error.ParamName);
+        Assert.StartsWith(
+            "The text of 10 characters is too long: its UTF-8 form does not fit in an array, and a QR code holds at most 2953 bytes.",
+            error.Message);
+        Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
+    }
+
+    [Fact]
+    public void A_null_array_is_empty_data()
+    {
+        var error = Assert.Throws<ArgumentException>(() => QrCode.Encode((byte[])null!));
+
+        Assert.Equal("data", error.ParamName);
+        Assert.StartsWith("The data is empty; a QR code needs at least one byte.", error.Message);
+    }
+
     [Fact]
     public void Turkish_text_is_encoded_as_UTF8()
     {
@@ -256,6 +300,11 @@ public class QrCodeTests
         Assert.Equal(paramName, error.ParamName);
         Assert.StartsWith($"{paramName} must be between 0 and 20.", error.Message);
         Assert.Equal(paramName == "x" ? x : y, error.ActualValue);
+    }
+
+    private sealed class OverflowingEncoding : UTF8Encoding
+    {
+        public override byte[] GetBytes(string s) => throw new ArgumentOutOfRangeException(nameof(s));
     }
 
     private static bool[] Modules(QrCode code) =>

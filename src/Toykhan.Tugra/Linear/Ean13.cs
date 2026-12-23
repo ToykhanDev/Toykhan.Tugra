@@ -68,7 +68,7 @@ public sealed class Ean13 : LinearBarcode
         if (digits.Length is not (Length - 1 or Length))
         {
             var message = string.Create(
-                CultureInfo.InvariantCulture, $"An EAN-13 symbol needs 12 or 13 digits, but {digits.Length} were given.");
+                CultureInfo.InvariantCulture, $"An EAN-13 symbol needs 12 or 13 digits; the text has {digits.Length}.");
             throw new ArgumentException(message, nameof(digits));
         }
     }

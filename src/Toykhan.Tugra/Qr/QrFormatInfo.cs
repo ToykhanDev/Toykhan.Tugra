@@ -31,7 +31,7 @@ internal static class QrFormatInfo
             _ => throw new ArgumentOutOfRangeException(nameof(level), level, "The error correction level must be Low, Medium, Quartile or High."),
         };
         ArgumentOutOfRangeException.ThrowIfNegative(mask);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(mask, 7);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(mask, QrMask.Count - 1);
 
         return Append((levelBits << 3) | mask, FormatGenerator, FormatCorrectionBits) ^ FormatXor;
     }
@@ -41,7 +41,7 @@ internal static class QrFormatInfo
     internal static int Version(int version)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(version, 7);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(version, 40);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(version, QrTables.MaxVersion);
 
         return Append(version, VersionGenerator, VersionCorrectionBits);
     }

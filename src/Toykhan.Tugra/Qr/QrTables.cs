@@ -21,7 +21,8 @@ internal readonly record struct QrBlockLayout(int EccPerBlock, int Group1Blocks,
 /// <summary>The numbers of the QR symbol that follow from its version and error correction level.</summary>
 internal static class QrTables
 {
-    private const int MaxVersion = 40;
+    /// <summary>The largest version; the smallest is 1.</summary>
+    internal const int MaxVersion = 40;
     private const int Levels = 4;
     private const int Fields = 5;
 

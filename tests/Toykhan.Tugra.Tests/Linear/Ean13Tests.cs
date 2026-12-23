@@ -100,6 +100,7 @@ public class Ean13Tests
 
     [Theory]
     [InlineData("", 0)]
+    [InlineData("4", 1)]
     [InlineData("40063813339", 11)]
     [InlineData("40063813339310", 14)]
     public void Empty_eleven_and_fourteen_digits_are_refused(string digits, int count)
@@ -107,7 +108,7 @@ public class Ean13Tests
         var error = Assert.Throws<ArgumentException>(() => Ean13.Encode(digits));
 
         Assert.Equal("digits", error.ParamName);
-        Assert.StartsWith($"An EAN-13 symbol needs 12 or 13 digits, but {count} were given.", error.Message);
+        Assert.StartsWith($"An EAN-13 symbol needs 12 or 13 digits; the text has {count}.", error.Message);
     }
 
     [Fact]

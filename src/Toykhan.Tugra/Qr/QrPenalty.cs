@@ -38,7 +38,7 @@ internal static class QrPenalty
             for (var i = 0; i < matrix.Size; i++)
             {
                 var dark = vertical ? matrix[line, i] : matrix[i, line];
-                length = i > 0 && dark == color ? length + 1 : 1;
+                length = dark == color ? length + 1 : 1;
                 color = dark;
 
                 if (length >= ShortestRun)

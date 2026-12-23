@@ -6,6 +6,7 @@ namespace Toykhan.Tugra;
 public sealed class Code128 : LinearBarcode
 {
     private const int QuietZone = 10;
+    private const int LongestText = 65_535;
     private const int Stop = 106;
     private const int CheckModulus = 103;
 
@@ -19,10 +20,12 @@ public sealed class Code128 : LinearBarcode
     /// Makes the Code 128 barcode of a text. The code sets A, B and C are chosen and changed so that the barcode has as few symbols as
     /// possible, and the check symbol is added.
     /// </summary>
-    /// <param name="text">The text: ASCII characters, 0 to 127, at least one.</param>
+    /// <param name="text">The text: ASCII characters, 0 to 127, at least one and at most 65,535.</param>
     /// <returns>The barcode.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-    /// <exception cref="ArgumentException">The text is empty or has a character above 127; the message gives its index.</exception>
+    /// <exception cref="ArgumentException">
+    /// The text is empty, has more than 65,535 characters, or has a character above 127; the message gives its index.
+    /// </exception>
     public static Code128 Encode(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -49,6 +52,13 @@ public sealed class Code128 : LinearBarcode
         if (text.Length == 0)
         {
             throw new ArgumentException("The text is empty; a Code 128 symbol needs at least one character.", nameof(text));
+        }
+
+        if (text.Length > LongestText)
+        {
+            var message = string.Create(
+                CultureInfo.InvariantCulture, $"The text has {text.Length} characters; a Code 128 symbol takes at most {LongestText} here.");
+            throw new ArgumentException(message, nameof(text));
         }
 
         for (var index = 0; index < text.Length; index++)

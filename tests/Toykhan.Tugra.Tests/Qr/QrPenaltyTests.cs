@@ -176,9 +176,9 @@ public class QrPenaltyTests
     }
 
     // The first text has one mask with the lowest penalty, mask 2; for the second, masks 5 and 6 are equally low. The third is put in version
-    // 7, where the version blocks are part of what is scored: without them mask 0 would win. Then each of the eight masks wins once, so that
-    // none of them can be left out. For the last text, rule 4 decides: mask 0 scores 344 and mask 6 scores 348, ten of which are of rule 4,
-    // so that without it mask 6 would win.
+    // 7, where the version blocks are part of what is scored: without them mask 0 would win. The next seven let each of the other masks win
+    // alone, so that none of the eight can be left out. For the last text, rule 4 decides: mask 0 scores 344 and mask 6 scores 348, ten of
+    // which are of rule 4, so that without it mask 6 would win.
     [Theory]
     [InlineData("Shelf 2", 1, 1, 2)]
     [InlineData("Shelf 196", 1, 2, 5)]

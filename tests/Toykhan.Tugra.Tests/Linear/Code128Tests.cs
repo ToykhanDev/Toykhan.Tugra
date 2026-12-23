@@ -105,9 +105,20 @@ public class Code128Tests
     }
 
     [Fact]
+    public void A_text_of_more_than_65535_characters_is_refused_before_it_is_read()
+    {
+        // The character that could not be encoded shows that the length is looked at first.
+        var error = Assert.Throws<ArgumentException>(() => Code128.Encode(new string('a', 65_535) + "\u00e7"));
+
+        Assert.Equal("text", error.ParamName);
+        Assert.StartsWith("The text has 65536 characters; a Code 128 symbol takes at most 65535 here.", error.Message);
+    }
+
+    [Fact]
     public void The_check_symbol_of_a_long_text_is_right()
     {
-        const int length = 100_000;
+        // The longest text that is taken.
+        const int length = 65_535;
 
         var symbols = Code128.Encode(new string('~', length)).Symbols;
 

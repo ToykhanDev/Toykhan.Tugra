@@ -3,6 +3,9 @@ namespace Toykhan.Tugra;
 /// <summary>The eight patterns by which the data modules of a symbol may be flipped, so that it has fewer areas that are hard to read.</summary>
 internal static class QrMask
 {
+    /// <summary>The number of masks, which are numbered from 0.</summary>
+    internal const int Count = 8;
+
     /// <summary>Whether a mask flips the module in a column and a row.</summary>
     /// <param name="mask">The mask, 0 to 7.</param>
     /// <param name="x">The column, from 0 at the left.</param>
