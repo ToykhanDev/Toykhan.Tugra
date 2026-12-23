@@ -32,3 +32,11 @@ Toykhan.Tugra.QrOptions.MaxVersion.get -> int
 Toykhan.Tugra.QrOptions.MaxVersion.init -> void
 Toykhan.Tugra.QrOptions.MinVersion.get -> int
 Toykhan.Tugra.QrOptions.MinVersion.init -> void
+static Toykhan.Tugra.Code128.Encode(string! text) -> Toykhan.Tugra.Code128!
+Toykhan.Tugra.Code128
+Toykhan.Tugra.LinearBarcode
+Toykhan.Tugra.LinearBarcode.ModuleCount.get -> int
+Toykhan.Tugra.LinearBarcode.QuietZoneLeft.get -> int
+Toykhan.Tugra.LinearBarcode.QuietZoneRight.get -> int
+Toykhan.Tugra.LinearBarcode.Text.get -> string!
+Toykhan.Tugra.LinearBarcode.Widths.get -> System.Collections.Generic.IReadOnlyList<int>!
