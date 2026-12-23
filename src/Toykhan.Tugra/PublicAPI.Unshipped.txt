@@ -75,3 +75,18 @@ Toykhan.Tugra.QrCode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
 Toykhan.Tugra.QrCode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
 Toykhan.Tugra.LinearBarcode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
 Toykhan.Tugra.LinearBarcode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
+Toykhan.Tugra.PngOptions
+Toykhan.Tugra.PngOptions.ModulePixels.get -> int
+Toykhan.Tugra.PngOptions.ModulePixels.init -> void
+Toykhan.Tugra.PngOptions.QuietZone.get -> int?
+Toykhan.Tugra.PngOptions.QuietZone.init -> void
+Toykhan.Tugra.PngOptions.BarHeight.get -> int?
+Toykhan.Tugra.PngOptions.BarHeight.init -> void
+Toykhan.Tugra.PngOptions.Foreground.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.PngOptions.Foreground.init -> void
+Toykhan.Tugra.PngOptions.Background.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.PngOptions.Background.init -> void
+Toykhan.Tugra.QrCode.ToPng(Toykhan.Tugra.PngOptions? options = null) -> byte[]!
+Toykhan.Tugra.QrCode.WritePng(System.IO.Stream! stream, Toykhan.Tugra.PngOptions? options = null) -> void
+Toykhan.Tugra.LinearBarcode.ToPng(Toykhan.Tugra.PngOptions? options = null) -> byte[]!
+Toykhan.Tugra.LinearBarcode.WritePng(System.IO.Stream! stream, Toykhan.Tugra.PngOptions? options = null) -> void

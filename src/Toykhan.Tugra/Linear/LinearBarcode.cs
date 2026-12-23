@@ -56,4 +56,30 @@ public abstract class LinearBarcode
         SvgWriter.Check(stream);
         SvgWriter.WriteTo(stream, ToSvg(options));
     }
+
+    /// <summary>
+    /// Writes the barcode as a PNG image, its quiet zones included. The same barcode and options give the same bytes on every system.
+    /// </summary>
+    /// <param name="options">How to write it; null for the defaults of <see cref="PngOptions"/>.</param>
+    /// <returns>The bytes of the PNG file.</returns>
+    /// <exception cref="ArgumentException">
+    /// The foreground is transparent or is the background, or a side of the image would be above 16384 pixels.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
+    public byte[] ToPng(PngOptions? options = null) => PngWriter.Write(this, options);
+
+    /// <summary>Writes the barcode to a stream as the PNG image of <see cref="ToPng"/>. The stream is left open.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="options">How to write it; null for the defaults of <see cref="PngOptions"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream cannot be written to, the foreground is transparent or is the background, or a side of the image would be above 16384 pixels.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of its range.</exception>
+    public void WritePng(Stream stream, PngOptions? options = null)
+    {
+        SvgWriter.Check(stream);
+        var png = ToPng(options);
+        stream.Write(png, 0, png.Length);
+    }
 }
