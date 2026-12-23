@@ -54,7 +54,7 @@ public class Code128Tests
     public void The_plan_is_as_short_as_every_possible_code()
     {
         var random = new Random(128);
-        const string alphabet = "01Aa\t";
+        const string alphabet = "01Aa\t -_`\u001f\u007f";
         for (var run = 0; run < 2000; run++)
         {
             var text = string.Create(random.Next(1, 9), random, (characters, source) =>
@@ -70,6 +70,25 @@ public class Code128Tests
             Assert.Equal(text, Read(symbols));
             // Without the check symbol and the stop.
             Assert.Equal(Shortest(text), symbols.Count - 2);
+        }
+    }
+
+    // A tab is in set A only and a small letter in set B only. After each of them every character shows whether the set has it: a set that
+    // lacks one takes more symbols, and a set that has one too many writes another character.
+    [Fact]
+    public void Every_character_next_to_one_of_set_A_or_B_takes_the_fewest_symbols()
+    {
+        foreach (var first in "\ta")
+        {
+            for (var character = 0; character < 128; character++)
+            {
+                var text = string.Concat(first, (char)character);
+
+                var symbols = Code128.Encode(text).Symbols;
+
+                Assert.Equal(text, Read(symbols));
+                Assert.Equal(Shortest(text), symbols.Count - 2);
+            }
         }
     }
 
