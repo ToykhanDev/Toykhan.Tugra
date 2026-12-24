@@ -68,6 +68,8 @@ bash tools/check-package.sh artifacts/packages                    # what is in i
 bash tools/smoke-test-package.sh artifacts/packages               # installs it in a project of its own, for net8.0 and net10.0
 ```
 
+The check of the package needs a clone whose `origin` is this repository on GitHub: the symbols have to link to it.
+
 The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the commit.
 To release, a maintainer moves the notes of `CHANGELOG.md` under a heading `## [X.Y.Z]`, merges that, and pushes the tag on a commit of
 `main`. `.github/workflows/release.yml` then builds, tests, packs and checks the package, and publishes it to nuget.org only after a
