@@ -74,7 +74,7 @@ File.WriteAllText(Path.Combine(folder, "order-code128.svg"), svg);
 ```
 
 The code sets A, B and C are chosen so that the barcode has as few symbols as possible, and the check symbol is added. The bars of a
-barcode are 15 percent of the whole width, at least 50 modules, unless `BarHeight` is set.
+Code 128 barcode are 15 percent of the whole width, at least 50 modules, unless `BarHeight` is set.
 
 ## EAN-13
 
@@ -87,8 +87,8 @@ File.WriteAllBytes(Path.Combine(folder, "book.png"), barcode.ToPng());
 File.WriteAllText(Path.Combine(folder, "number.txt"), barcode.Text);
 ```
 
-The written forms have the bars only: the digits for a person to read are not drawn, as that takes a font. All bars are alike; the guard
-bars are not longer.
+The bars of an EAN-13 barcode are 69 modules high unless `BarHeight` is set. The written forms have the bars only: the digits for a person to read are not drawn, as that takes a font. All
+bars are alike; the guard bars are not longer.
 
 ## Drawing the codes yourself
 

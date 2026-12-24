@@ -178,8 +178,19 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("16384 pixels")]
     [InlineData("no ECI")]
     [InlineData("UTF-8")]
+    [InlineData("The bars of a Code 128 barcode are 15 percent of the whole width, at least 50 modules")]
+    [InlineData("The bars of an EAN-13 barcode are 69 modules high")]
     public void The_readme_names_the_limits(string words) =>
         Assert.Contains(words, Regex.Replace(File.ReadAllText(PathOf("README.md")), "\\s+", " "), StringComparison.Ordinal);
+
+    // What a contributor has to know that no script says before it is run.
+    [Theory]
+    [InlineData("`TUGRA_UPDATE_GOLDEN=1`")]
+    [InlineData("never on CI")]
+    [InlineData("dotnet run --project samples/SampleSheet -- <folder>")]
+    [InlineData("needs the list of forbidden patterns")]
+    public void The_contributing_guide_says_how(string words) =>
+        Assert.Contains(words, Regex.Replace(File.ReadAllText(PathOf("CONTRIBUTING.md")), "\\s+", " "), StringComparison.Ordinal);
 
     // nuget.org shows the readme of a package on its own, away from the files of the repository.
     [Fact]

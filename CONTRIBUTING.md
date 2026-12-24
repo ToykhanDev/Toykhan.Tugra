@@ -57,6 +57,11 @@ bash tools/tests/workflows.test.sh
 
 Changes come with tests.
 
+The golden files of the tests are written anew by running the tests with `TUGRA_UPDATE_GOLDEN=1`; review what changed before you commit
+it. This works on your machine only and never on CI, where the files are compared.
+
+To try the codes with phone cameras, `dotnet run --project samples/SampleSheet -- <folder>` writes a page of sample codes to a folder.
+
 The C# blocks of `README.md` and of `src/Toykhan.Tugra/PACKAGE-README.md` are the regions of `DocumentationSamplesTests`, byte for byte:
 change the two together.
 
@@ -68,7 +73,9 @@ bash tools/check-package.sh artifacts/packages                    # what is in i
 bash tools/smoke-test-package.sh artifacts/packages               # installs it in a project of its own, for net8.0 and net10.0
 ```
 
-The check of the package needs a clone whose `origin` is this repository on GitHub: the symbols have to link to it.
+The check of the package needs a clone whose `origin` is this repository on GitHub: the symbols have to link to it. It also needs the list
+of forbidden patterns, as the hook does (`git config tugra.forbiddenFile`, or the variables that the head of `tools/check-package.sh` names);
+without a list it stops with exit status 2.
 
 The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the commit.
 To release, a maintainer moves the notes of `CHANGELOG.md` under a heading `## [X.Y.Z]`, merges that, and pushes the tag on a commit of
