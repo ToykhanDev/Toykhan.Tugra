@@ -165,6 +165,8 @@ TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.1.0 "$nupkg"
 check "the tag that is v and the version passes" 0
 TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.1.1 "$nupkg"
 check "a tag that names another version is rejected" 1 "the tag is 'v0.1.1' and the version of the package is '0.1.0'"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag "" "$nupkg"
+check "an empty tag is a usage error, not a tag that is left out" 2 "usage"
 new_package
 dependencies='<dependencies />' write_nuspec
 case_package "a package whose nuspec has no groups passes" 0
@@ -227,6 +229,32 @@ case_package "a package without its readme is rejected" 1 "the package has no PA
 new_package
 id=Toykhan.Other write_nuspec
 case_package "another id is rejected" 1 "the id of the package is 'Toykhan.Other'"
+
+# A nuspec is XML: what is in a comment is not in the package, and a tag may stand on more than one line.
+mit='<license type="expression">MIT</license>'
+new_package
+license="<!-- $mit --><license type=\"expression\">Apache-2.0</license>" write_nuspec
+case_package "a license that is in a comment does not count" 1 "the license expression of the nuspec is not MIT"
+new_package
+license=$'<!--\n    '"$mit"$'\n    -->\n    <license type="expression">Apache-2.0</license>' write_nuspec
+case_package "a license that is in a comment of more than one line does not count" 1 "the license expression of the nuspec is not MIT"
+new_package
+authors='Somebody' write_nuspec
+sed 's|<metadata>|<metadata> <!-- <authors>Toykhan</authors> -->|' "$pkg/Toykhan.Tugra.nuspec" > "$work/nuspec"
+cp "$work/nuspec" "$pkg/Toykhan.Tugra.nuspec"
+case_package "an author that is in a comment does not count" 1 "the authors of the nuspec are not Toykhan"
+new_package
+group='<group targetFramework="net8.0"><dependency id="Some.Package" version="1.0.0" /></group>'
+dependencies="<!-- <dependencies>$group</dependencies> --><dependencies />" write_nuspec
+case_package "a dependency that is in a comment is none" 0
+new_package
+group=$'<group targetFramework="net8.0"><dependency\n\tid="Some.Package" version="1.0.0" /></group>'
+dependencies="<dependencies>$group</dependencies>" write_nuspec
+case_package "a dependency whose tag stands on two lines is rejected" 1 "the package has a dependency (Some.Package)"
+new_package
+group=$'<group targetFramework="net8.0"><frameworkReference\r\n      name="Microsoft.AspNetCore.App" /></group>'
+dependencies="<frameworkReferences>$group</frameworkReferences>" write_nuspec
+case_package "a reference to a shared framework on two lines is rejected" 1 "reference to the framework"
 
 new_package
 cp "$pkg/Toykhan.Tugra.nuspec" "$pkg/Second.nuspec"
@@ -376,12 +404,21 @@ new_package
 printf 'MZ\000\000' > "$pkg/lib/net8.0/Toykhan.Tugra.dll"
 printf '/home/somebody' | sed 's/./&\x00/g' >> "$pkg/lib/net8.0/Toykhan.Tugra.dll"
 case_package "a path of a machine in a UTF-16 string of a library is rejected" 1 "has a path of a machine in it (/home/)"
-for path in '/home/somebody/src' '/Users/somebody/src' 'C:\Users\somebody' 'D:\a\repo' '/tmp/build' '/__w/repo' '/root/src' '/var/folders/x' 'c:/users/somebody' 'e:\a\repo' \
-    'z:\USERS\somebody' '/HOME/somebody'; do
+paths=(
+    '/home/somebody/src' '/Users/somebody/src' '/root/src' '/__w/repo' '/tmp/build' '/var/folders/x' '/HOME/somebody'
+    '/opt/build/src' '/mnt/d/work'
+    'C:\Users\somebody' 'c:/users/somebody' 'z:\USERS\somebody' 'D:\a\repo' 'e:\a\repo'
+    'D:\work' 'e:/work/repo' 'z:\Build\x'
+)
+for path in "${paths[@]}"; do
     new_package
     printf 'MZ\000\000%s\n' "$path" > "$pkg/lib/net10.0/Toykhan.Tugra.dll"
     case_package "a path of a machine in a library is rejected ($path)" 1 "has a path of a machine in it"
 done
+# What only looks like a drive: an address, a time, a ratio and a word before a colon.
+new_package
+printf '<doc>http://www.w3.org/2000/svg https://example.com/opts x:y 1:\\abc Note:/see a:\\b</doc>\n' > "$pkg/lib/net8.0/Toykhan.Tugra.xml"
+case_package "an address is not a path of a machine" 0
 new_package
 printf '<doc>/home/somebody/src</doc>\n' > "$pkg/lib/net8.0/Toykhan.Tugra.xml"
 case_package "a path of a machine in the documentation file is rejected" 1 "lib/net8.0/Toykhan.Tugra.xml has a path of a machine in it"

@@ -3,13 +3,14 @@
 #
 # Usage: check-package.sh [--tag <tag>] <Toykhan.Tugra.<version>.nupkg | folder that has one>
 #   --tag  the version of the package must be the tag without its leading "v" (the release workflow gives the tag that it was started by, so
-#          a tag that does not name the version that was built stops the release)
+#          a tag that does not name the version that was built stops the release). An empty tag is a usage error.
 #
 # What is checked (a package is a zip file; it is opened in a temporary folder):
 #   1. lib/net8.0 and lib/net10.0 have Toykhan.Tugra.dll and Toykhan.Tugra.xml, and nothing else; LICENSE and PACKAGE-README.md are there.
 #      Nothing else is in the package: tests, samples, debug symbols (they go in the symbols package) and the like are not published.
 #   2. The nuspec: the id is Toykhan.Tugra, the authors are Toykhan, the license expression is MIT, the readme is PACKAGE-README.md, and the
-#      repository is that of the library, with a commit.
+#      repository is that of the library, with a commit. The nuspec is read without its comments, and a tag that stands on more than one line
+#      is read as one.
 #   3. The package has no dependency: no package (empty groups for the frameworks are allowed), no shared framework, no assembly of the
 #      framework.
 #   4. A symbols package (the same name with .snupkg) sits beside it. It has a nuspec with the id and the version of the package, the symbols of
@@ -17,10 +18,14 @@
 #      package that was built without the address of the repository (a clone that has no remote of GitHub) does not pass.
 #   5. No file name and no file content of either has a forbidden pattern (binary files too, read as bytes, and the libraries also with the
 #      zero bytes of their UTF-16 strings taken out, so that a string of the code is read as well).
-#   6. No file of either has the path of a machine in it: where the files of a person are (/home/, /Users/, /root/, C:\Users\) or where a build
-#      runs (/__w/, D:\a\, /tmp/, /var/folders/). Case does not matter, either slash is taken for the other, and a drive can be any letter.
-# 5 and 6 have one limit: the portable PDB of the symbols package keeps, as embedded sources, the files that the build generated, and the
-# compiler deflates each that is longer than about 200 bytes. grep reads the bytes of a deflated stream and not the text in it.
+#   6. No file of either has the path of a machine in it: where the files of a person are (/home/, /Users/, /root/, C:\Users\), where a build
+#      runs (/__w/, D:\a\, /tmp/, /var/folders/), /opt/, /mnt/, or any other path of a drive (a letter, a colon, a slash and a name of two or
+#      more letters, digits or "_", when no letter or digit is before the drive letter, so that the address of a web page is none). Case does
+#      not matter, either slash is taken for the other, and a drive can be any letter.
+# 5 and 6 have two limits. The portable PDB of the symbols package keeps, as embedded sources, the files that the build generated, and the
+# compiler deflates each that is longer than about 200 bytes. grep reads the bytes of a deflated stream and not the text in it. And taking the
+# zero bytes out of a UTF-16 string leaves its ASCII letters only as they were: a pattern with a letter outside ASCII is not found in such a
+# string (it is found in the text files and in the UTF-8 strings).
 #
 # Pattern source, first one that is set, as for tools/check-forbidden.sh (the list is kept outside the repository):
 #   1. TUGRA_FORBIDDEN_PATTERNS  one extended regular expression per line
@@ -52,7 +57,7 @@ usage() {
 tag=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --tag) [ $# -ge 2 ] || usage; tag=$2; shift 2 ;;
+        --tag) [ $# -ge 2 ] && [ -n "$2" ] || usage; tag=$2; shift 2 ;;
         --) shift; break ;;
         -*) usage ;;
         *) break ;;
@@ -157,8 +162,9 @@ open_package() {
     fi
 }
 
-# nuspec_lines <file>: the nuspec with each tag on a line of its own, so that what is written on the line of another is read too.
-nuspec_lines() { tr -d '\r' < "$1" | sed 's/></>\n</g'; }
+# nuspec_lines <file>: the nuspec without its comments and with each tag on a line of its own, whole, so that what is written on the line of
+# another is read too and a tag that is written on more than one line is not missed. (A comment of XML has no "--" inside.)
+nuspec_lines() { tr '\r\n\t' '   ' < "$1" | sed -E 's/<!--([^-]|-[^-])*-->//g; s/>[[:space:]]*</>\n</g'; }
 
 # value <text of a nuspec> <tag>: what the first such tag holds.
 value() { printf '%s\n' "$1" | sed -n "s|.*<$2>\(.*\)</$2>.*|\1|p" | head -1; }
@@ -174,7 +180,10 @@ machine_paths=$(printf '%s\t%s\n' \
     '/root/' '[/\\]root[/\\]' \
     '/__w/' '[/\\]__w[/\\]' \
     '/tmp/' '[/\\]tmp[/\\]' \
-    '/var/folders/' '[/\\]var[/\\]folders[/\\]')
+    '/var/folders/' '[/\\]var[/\\]folders[/\\]' \
+    '/opt/' '[/\\]opt[/\\]' \
+    '/mnt/' '[/\\]mnt[/\\]' \
+    'a drive' '(^|[^A-Za-z0-9])[A-Za-z]:[/\\][A-Za-z0-9_]{2,}')
 
 # ---- 5 and 6: forbidden patterns and paths of a machine -------------------------------------------------------------------------
 
@@ -293,7 +302,7 @@ if [ -n "$nuspec" ]; then
     commit=$(printf '%s\n' "$repository" | sed -n 's/.* commit="\([0-9a-f]\{40\}\)".*/\1/p')
     [ -n "$commit" ] || fail "the repository of the nuspec names no commit"
 
-    printf '%s\n' "$text" | grep -E '<dependency ' | sed 's/.* id="\([^"]*\)".*/\1/' | LC_ALL=C sort -u > "$work/dependencies"
+    printf '%s\n' "$text" | grep -E '<dependency[ />]' | sed 's/.* id="\([^"]*\)".*/\1/' | LC_ALL=C sort -u > "$work/dependencies"
     while IFS= read -r each; do
         fail "the package has a dependency ($(shown "$each")): the library depends on .NET alone"
     done < "$work/dependencies"
