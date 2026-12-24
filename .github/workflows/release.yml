@@ -5,7 +5,7 @@ name: release
 # job. After the approval the package goes to nuget.org, and a draft of the GitHub release is made with the notes of the version from CHANGELOG.md.
 # The draft is published by a person.
 #
-# What is published is the package that was tested: the job verify builds, tests, packs and checks it and keeps it as an artifact, and the job
+# What is published is the package that was tested: the job verify builds, tests, packs, checks and tries it and keeps it as an artifact, and the job
 # publish, which is the only one with the key, takes those files, checks them again and pushes them. It does not build anything: no restore of NuGet
 # packages, no Nerdbank.GitVersioning, no analyzer and no code of the repository runs in a job that has the key, other than the script of tools/
 # that reads the package.
@@ -79,6 +79,8 @@ jobs:
         env:
           TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
         run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages
+      - name: Smoke test of the package
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
       - name: What is in the package
         run: |
           unzip -l artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg

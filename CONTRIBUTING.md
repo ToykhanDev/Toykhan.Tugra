@@ -79,7 +79,7 @@ without a list it stops with exit status 2.
 
 The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the commit.
 To release, a maintainer moves the notes of `CHANGELOG.md` under a heading `## [X.Y.Z]`, merges that, and pushes the tag on a commit of
-`main`. `.github/workflows/release.yml` then builds, tests, packs and checks the package, and publishes it to nuget.org only after a
+`main`. `.github/workflows/release.yml` then builds, tests, packs, checks and tries the package, and publishes it to nuget.org only after a
 maintainer has approved the job.
 
 ## Sources and dependencies

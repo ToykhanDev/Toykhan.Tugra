@@ -19,8 +19,8 @@
 #      exactly the text that is written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text, but an
 #      action is pinned to one commit in both workflows.
 #   8. The jobs pack and package-smoke of ci.yml pack the library, check the package and try it on three systems.
-#   9. release.yml runs on a tag v* only. The job verify builds, tests, packs and checks; publish waits for it and for the environment "nuget",
-#      builds nothing and alone has the key; github-release alone may write, and makes a draft.
+#   9. release.yml runs on a tag v* only. The job verify builds, tests, packs, checks and tries the package; publish waits for it and for the
+#      environment "nuget", builds nothing and alone has the key; github-release alone may write, and makes a draft.
 #  10. .github/workflows has ci.yml and release.yml alone, and what either has outside "jobs:" (name, triggers, permissions, concurrency, env)
 #      is exactly the text that is written here.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
@@ -531,6 +531,8 @@ problems_verify() {
         env:
           TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
         run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages
+      - name: Smoke test of the package
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
       - name: What is in the package
         run: |
           unzip -l artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg
@@ -808,6 +810,7 @@ broken_release "a tag that may be off main is found" 's|--is-ancestor "\$GITHUB_
     problems_verify "the job verify"
 broken_release "a release without tests is found" '/dotnet test -c Release/d' problems_verify "the job verify"
 broken_release "a package that is not checked against the tag is found" 's|--tag "\$GITHUB_REF_NAME" ||' problems_verify "the job verify"
+broken_release "a package that is published without being tried is found" '/smoke-test-package.sh/d' problems_verify "the job verify"
 broken_release "a publication without approval is found" '/environment: nuget/d' problems_publish "the job publish"
 broken_release "a publication that does not wait for the checks is found" '/needs: verify/d' problems_publish "the job publish"
 broken_release "a build beside the key is found" 's|^      - name: Push to nuget.org$|      - run: dotnet build\n&|' \
