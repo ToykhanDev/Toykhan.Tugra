@@ -204,6 +204,28 @@ new_package
 id=Toykhan.Other write_nuspec
 case_package "another id is rejected" 1 "the id of the package is 'Toykhan.Other'"
 
+new_package
+cp "$pkg/Toykhan.Tugra.nuspec" "$pkg/Second.nuspec"
+case_package "a package with two nuspec files is rejected" 1 "the package must have one .nuspec file at its root"
+new_package
+sed '/<version>/d' "$pkg/Toykhan.Tugra.nuspec" > "$work/nuspec" && cp "$work/nuspec" "$pkg/Toykhan.Tugra.nuspec"
+case_package "a nuspec without a version is rejected" 1 "the nuspec has no version"
+
+# A value of the package that has a forbidden pattern is not printed.
+new_package
+id=$secret write_nuspec
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in the id is rejected" 1 "the id of the package is '(not printed"
+check_absent "and the id is not printed" "$secret"
+new_package
+group="<group targetFramework=\"net8.0\"><dependency id=\"$secret\" version=\"1.0.0\" /></group>"
+dependencies="<dependencies>$group</dependencies>" write_nuspec
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in the name of a dependency is rejected" 1 "the package has a dependency ((not printed"
+check_absent "and the dependency is not named" "$secret"
+
 # ---- the symbols package -------------------------------------------------------------------------------------------------------
 
 new_package
@@ -242,7 +264,17 @@ printf 'BSJB %s\n' "$secret" > "$sym/lib/net8.0/Toykhan.Tugra.pdb"
 pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in the symbols package is rejected" 1 "forbidden pattern in the content of the symbols package"
-for path in '/home/somebody/src' '/Users/somebody/src' 'C:\Users\somebody' 'D:\a\repo' '/tmp/build' '/__w/repo' '/root/src' '/var/folders/x'; do
+new_package
+printf '# %s\n' "$(printf '%s' "$secret" | tr '[:lower:]' '[:upper:]')" > "$pkg/PACKAGE-README.md"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "the case of a forbidden pattern does not matter" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+new_package
+printf 'MZ\000\000' > "$pkg/lib/net8.0/Toykhan.Tugra.dll"
+printf '/home/somebody' | sed 's/./&\x00/g' >> "$pkg/lib/net8.0/Toykhan.Tugra.dll"
+case_package "a path of a machine in a UTF-16 string of a library is rejected" 1 "has a path of a machine in it (/home/)"
+for path in '/home/somebody/src' '/Users/somebody/src' 'C:\Users\somebody' 'D:\a\repo' '/tmp/build' '/__w/repo' '/root/src' '/var/folders/x' 'c:/users/somebody' 'e:\a\repo' \
+    'z:\USERS\somebody' '/HOME/somebody'; do
     new_package
     printf 'MZ\000\000%s\n' "$path" > "$pkg/lib/net10.0/Toykhan.Tugra.dll"
     case_package "a path of a machine in a library is rejected ($path)" 1 "has a path of a machine in it"
@@ -270,6 +302,22 @@ check "a pattern that grep cannot use is an error" 2 "the check could not run"
 printf '%s\n' "$harmless" > "$work/list.txt"
 TUGRA_FORBIDDEN_FILE="$work/list.txt" run bash "$checker" "$nupkg"
 check "the list can be a file" 0
+new_package
+printf '# %s\n' "$secret" > "$pkg/PACKAGE-README.md"
+pack_both
+printf '%s\r\n' "$secret" > "$work/crlf.txt"
+TUGRA_FORBIDDEN_FILE="$work/crlf.txt" run bash "$checker" "$nupkg"
+check "a list with CRLF line ends finds its patterns" 1 "forbidden pattern in the content of the package"
+printf '\357\273\277%s\n' "$secret" > "$work/bom.txt"
+TUGRA_FORBIDDEN_FILE="$work/bom.txt" run bash "$checker" "$nupkg"
+check "a list with a byte order mark finds its first pattern" 1 "forbidden pattern in the content of the package"
+git init -q "$work/repo" && git -C "$work/repo" config tugra.forbiddenFile "$work/crlf.txt"
+cd "$work/repo" || exit 1
+run bash "$checker" "$nupkg"
+check "the list can be named by the git configuration" 1 "forbidden pattern in the content of the package"
+cd "$work" || exit 1
+new_package
+pack_both
 TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker"
 check "no argument is a usage error" 2 "usage"
 TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$work/none.nupkg"
@@ -294,6 +342,7 @@ cat > "$work/bin/dotnet" <<'STUB'
 printf '%s\n' "$*" >> "$STUB_LOG/calls"
 printf '%s\n' "$NUGET_PACKAGES" > "$STUB_LOG/packages"
 printf '%s\n' "$NUGET_HTTP_CACHE_PATH" > "$STUB_LOG/http-cache"
+printf '%s\n' "$NUGET_SCRATCH" > "$STUB_LOG/scratch"
 cp NuGet.Config smoke.csproj Program.cs "$STUB_LOG/"
 ls ../feed > "$STUB_LOG/feed"
 exit "${STUB_EXIT:-0}"
@@ -331,6 +380,38 @@ logged "and net10.0" calls "run -c Release -f net10.0"
 logged "the project builds both" smoke.csproj "<TargetFrameworks>net8.0;net10.0</TargetFrameworks>"
 logged "it takes the version of the file name" smoke.csproj '<PackageReference Include="Toykhan.Tugra" Version="[0.1.0]" />'
 logged "the package comes from the local source alone" NuGet.Config '<package pattern="Toykhan.Tugra" />'
+# The whole text: the sources of the person are cleared, and nuget.org is not given the name of the library.
+cat > "$work/NuGet.Config" <<'EOT'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="local" value="../feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <fallbackPackageFolders>
+    <clear />
+  </fallbackPackageFolders>
+  <packageSourceMapping>
+    <packageSource key="local">
+      <package pattern="Toykhan.Tugra" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOT
+if cmp -s "$work/NuGet.Config" "$log/NuGet.Config"; then
+    echo "ok    the sources of the project are exactly those that are written here"
+else
+    echo "FAIL  the NuGet.Config of the smoke test is not as it is written in this test"
+    failures=$((failures + 1))
+fi
+logged "the program fails when it has found a problem" Program.cs 'return problems.Count == 0 ? 0 : 1;'
+logged "and looks at the size of the image" Program.cs \
+    'else if (BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)) != side || BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)) != side)'
+logged "and the scratch folder of NuGet is one of the script" scratch "$tmp/"
 logged "the local source has the package" feed "Toykhan.Tugra.0.1.0.nupkg"
 logged "the program writes a PNG file" Program.cs "WritePng"
 logged "the program looks at the SVG" Program.cs '"<svg"'
