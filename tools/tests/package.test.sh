@@ -368,7 +368,8 @@ printf 'MZ\000\000' > "$pkg/lib/net8.0/Toykhan.Tugra.dll"
 printf '%s' "$secret" | sed 's/./&\x00/g' >> "$pkg/lib/net8.0/Toykhan.Tugra.dll"
 pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
-check "a forbidden pattern in a UTF-16 string of a library is rejected" 1 "forbidden pattern in the strings of the package: lib/net8.0/Toykhan.Tugra.dll"
+check "a forbidden pattern in a UTF-16 string of a library is rejected" 1 \
+    "forbidden pattern in the strings of the package: lib/net8.0/Toykhan.Tugra.dll"
 new_package
 printf 'x\n' > "$pkg/$secret.txt"
 pack_both

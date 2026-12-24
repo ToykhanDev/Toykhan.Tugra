@@ -16,8 +16,8 @@
 #   6. Nothing switches a job or a step off or hides its failure: the only condition is that of the upload after a failure, and there is no
 #      continue-on-error, "||", "set +e", "shell:" or "defaults:", but for the "shell: bash" of the smoke test, which Windows needs.
 #   7. The head of each job, the list of its steps, its checkout, its setup of .NET and each step that builds, tests, uploads or checks are
-#      exactly the text that is written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text, but an
-#      action is pinned to one commit in both workflows.
+#      exactly the text that is written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of
+#      that text, but an action is pinned to one commit in both workflows.
 #   8. The jobs pack and package-smoke of ci.yml pack the library, check the package and try it on three systems.
 #   9. release.yml runs on a tag v* only. The job verify builds, tests, packs, checks and tries the package; publish waits for it and for the
 #      environment "nuget", builds nothing and alone has the key; github-release alone may write, and makes a draft.
@@ -62,7 +62,8 @@ job_lines() {
 
 # problems_pins <file>: actions that are not pinned by a commit with a version comment.
 problems_pins() {
-    code_lines "$1" | grep -E '^[[:space:]]*(-[[:space:]]*)?uses:' | grep -v -E 'uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$' | sed "s|^|an action is not pinned by a commit: |"
+    code_lines "$1" | grep -E '^[[:space:]]*(-[[:space:]]*)?uses:' |
+        grep -v -E 'uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$' | sed "s|^|an action is not pinned by a commit: |"
 }
 
 # problems_rights <ci.yml>: what the token may do and what a checkout keeps.
@@ -254,7 +255,8 @@ problems_policy() {
     printf '%s\n' "$block" | grep -q -E '^          fetch-depth: 0$' || echo "policy does not read the whole history"
     printf '%s\n' "$block" | grep -q -F 'bash tools/check-identity.sh --range "$RANGE"' || echo "policy does not check the identity"
     printf '%s\n' "$block" | grep -q -F 'bash tools/lint-commit.sh --stored' || echo "policy does not check the commit messages"
-    printf '%s\n' "$block" | grep -q -F 'TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}' || echo "policy does not give the scan its patterns"
+    printf '%s\n' "$block" | grep -q -F 'TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}' ||
+        echo "policy does not give the scan its patterns"
     printf '%s\n' "$block" | grep -q -F 'bash tools/check-forbidden.sh --range "$RANGE"' || echo "policy does not scan the commits"
     printf '%s\n' "$block" | grep -q -F 'bash tools/check-forbidden.sh --all' || echo "policy does not scan the files"
     printf '%s\n' "$block" | grep -q -F 'bash tools/check-licenses.sh' || echo "policy does not check the dependency licenses"
