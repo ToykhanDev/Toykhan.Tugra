@@ -129,7 +129,8 @@ File.WriteAllLines(Path.Combine(folder, "digits.txt"), barcode.Digits.Select(d =
   records it, and the SVG has no background rectangle.
 - A pale foreground is accepted without an error, but a camera may not read it. For a code that has to be read, use a dark foreground on a
   light background, and keep the quiet zone.
-- A QR code holds at most 2953 bytes (version 40, level Low); fewer at the other levels.
+- A QR code holds at most 7,089 digits, 4,296 characters of the alphanumeric mode or 2,953 other bytes (version 40, level Low); fewer at
+  the other levels.
 - A Code 128 text has at most 65,535 characters, ASCII 0 to 127.
 - No side of a PNG image may be above 16384 pixels.
 - There is no ECI: a QR code does not say which encoding its bytes have. A text is UTF-8.

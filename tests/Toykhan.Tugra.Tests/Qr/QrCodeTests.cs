@@ -215,7 +215,8 @@ public class QrCodeTests
 
         Assert.Equal("text", error.ParamName);
         Assert.StartsWith(
-            "The text of 10 characters is too long: its UTF-8 form does not fit in an array, and a QR code holds at most 2953 bytes.",
+            "The text of 10 characters is too long: its UTF-8 form does not fit in an array, and a QR code holds at most 2953 bytes "
+                + "in byte mode.",
             error.Message);
         Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
     }

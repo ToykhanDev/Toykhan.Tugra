@@ -9,7 +9,7 @@ namespace Toykhan.Tugra;
 /// </summary>
 public sealed class QrCode
 {
-    // The bytes of version 40 at level Low, the most that any symbol holds.
+    // The most bytes of the byte mode, which version 40 holds at level Low; the numeric and alphanumeric modes hold more characters.
     private const int MostBytes = 2953;
 
     // Refuses what is not text, instead of writing a replacement character for it.
@@ -153,7 +153,7 @@ public sealed class QrCode
             var message = string.Create(
                 CultureInfo.InvariantCulture,
                 $"The text of {text.Length} characters is too long: its UTF-8 form does not fit in an array, and a QR code holds at most "
-                + $"{MostBytes} bytes.");
+                + $"{MostBytes} bytes in byte mode.");
             throw new ArgumentException(message, nameof(text), error);
         }
     }
