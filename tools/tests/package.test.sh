@@ -215,6 +215,8 @@ repository="<repository type=\"git\" url=\"$url\" />" write_nuspec
 case_package "a repository without a commit is rejected" 1 "the repository of the nuspec names no commit"
 repository="<repository type=\"git\" url=\"$url\" commit=\"main\" />" write_nuspec
 case_package "a repository whose commit is not a commit is rejected" 1 "the repository of the nuspec names no commit"
+repository="<repository type=\"git\" url=\"$url\" commit=\"${commit:0:7}\" />" write_nuspec
+case_package "a repository with a short commit is rejected" 1 "the repository of the nuspec names no commit"
 readme='' write_nuspec
 case_package "a nuspec without a readme is rejected" 1 "the readme of the nuspec is not PACKAGE-README.md"
 readme='<readme>LICENSE</readme>' write_nuspec
@@ -247,6 +249,17 @@ pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in the name of a dependency is rejected" 1 "the package has a dependency ((not printed"
 check_absent "and the dependency is not named" "$secret"
+new_package
+version=$secret write_nuspec
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" --tag v0.1.0 "$nupkg"
+check "a forbidden pattern in the version is rejected" 1 "the version of the package is '(not printed"
+check_absent "and the version is not printed" "$secret"
+new_package
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" --tag "v$secret" "$nupkg"
+check "a tag with a forbidden pattern that names another version is rejected" 1 "the tag is '(not printed"
+check_absent "and the tag is not printed" "$secret"
 
 # ---- the symbols package -------------------------------------------------------------------------------------------------------
 
@@ -285,6 +298,18 @@ pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in the id of the symbols is rejected" 1 "the id of the symbols package is '(not printed"
 check_absent "and that id is not printed" "$secret"
+new_package
+version=$secret write_symbols_nuspec
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in the version of the symbols is rejected" 1 "the version of the symbols package is '(not printed"
+check_absent "and that version is not printed" "$secret"
+new_package
+printf 'x\n' > "$sym/$secret.txt"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "another file with a forbidden name in the symbols package is rejected" 1 "unexpected file in the symbols package: entry "
+check_absent "and that file is not named" "$secret"
 for framework in net8.0 net10.0; do
     new_package
     printf 'x' > "$sym/lib/$framework/Toykhan.Tugra.pdb"
@@ -297,6 +322,10 @@ new_package
 printf 'BSJB {"documents":{"/_/*":"%s"}}\n' "https://raw.githubusercontent.com/ToykhanDev/Toykhan.Tugra/${commit%7}8/*" \
     > "$sym/lib/net10.0/Toykhan.Tugra.pdb"
 case_package "a Source Link to another commit is rejected" 1 "lib/net10.0/Toykhan.Tugra.pdb has no Source Link"
+new_package
+printf 'BSJB {"documents":{"/_/*":"%s"}}\n' "https://raw.githubusercontent.com/Somebody/Toykhan.Tugra/$commit/*" \
+    > "$sym/lib/net8.0/Toykhan.Tugra.pdb"
+case_package "a Source Link to another repository is rejected" 1 "lib/net8.0/Toykhan.Tugra.pdb has no Source Link"
 
 # ---- forbidden patterns and paths of a machine --------------------------------------------------------------------------------
 
@@ -323,6 +352,21 @@ write_pdb "$sym/lib/net8.0/Toykhan.Tugra.pdb" "$secret"
 pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in the symbols package is rejected" 1 "forbidden pattern in the content of the symbols package"
+new_package
+printf 'BSJB {"documents":{"/_/*":"%s"}}\n' "$link" > "$sym/lib/net8.0/Toykhan.Tugra.pdb"
+printf '%s' "$secret" | sed 's/./&\x00/g' >> "$sym/lib/net8.0/Toykhan.Tugra.pdb"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in a UTF-16 string of the symbols is rejected" 1 "forbidden pattern in the strings of the symbols package"
+# A file whose name must not be printed, found by what is in it: none of the three messages names it.
+new_package
+printf 'MZ %s /home/somebody\n' "$secret" > "$pkg/$secret.dll"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "the content of a file with a forbidden name is read" 1 "forbidden pattern in the content of the package: entry "
+check "and its strings" 1 "forbidden pattern in the strings of the package: entry "
+check "and its paths" 1 "has a path of a machine in it (/home/)"
+check_absent "and no message names it" "$secret"
 new_package
 printf '# %s\n' "$(printf '%s' "$secret" | tr '[:lower:]' '[:upper:]')" > "$pkg/PACKAGE-README.md"
 pack_both
