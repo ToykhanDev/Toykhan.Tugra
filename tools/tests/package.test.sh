@@ -520,7 +520,8 @@ logged "and net10.0" calls "run -c Release -f net10.0"
 logged "the project builds both" smoke.csproj "<TargetFrameworks>net8.0;net10.0</TargetFrameworks>"
 logged "it takes the version of the file name" smoke.csproj '<PackageReference Include="Toykhan.Tugra" Version="[0.1.0]" />'
 logged "the package comes from the local source alone" NuGet.Config '<package pattern="Toykhan.Tugra" />'
-# The whole text: the sources of the person are cleared, and nuget.org is not given the name of the library.
+# The whole text: the sources of the person are cleared, so is what the person has switched off (a source named "local" or "nuget.org" would
+# stay off), and nuget.org is not given the name of the library.
 cat > "$work/NuGet.Config" <<'EOT'
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -529,6 +530,9 @@ cat > "$work/NuGet.Config" <<'EOT'
     <add key="local" value="../feed" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
+  <disabledPackageSources>
+    <clear />
+  </disabledPackageSources>
   <fallbackPackageFolders>
     <clear />
   </fallbackPackageFolders>
