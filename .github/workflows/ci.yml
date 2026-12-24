@@ -55,6 +55,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  pack:
+    name: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack src/Toykhan.Tugra -c Release -o artifacts/packages
+      # The pattern list is given to this step only, and not to a pull request from a fork, which cannot have it (as in the job policy).
+      - name: Check the package
+        env:
+          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Pull request from a fork: the pattern list is not available here, so the check of the package is skipped."
+            echo "A maintainer runs it before merging."
+            exit 0
+          fi
+          bash tools/check-package.sh artifacts/packages
+      - name: What is in the package
+        run: |
+          unzip -l artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg Toykhan.Tugra.nuspec
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+          retention-days: 14
+
+  # What a person who installs the package does, on each system: tools/smoke-test-package.sh makes a console project outside the repository, takes
+  # the package that the job pack made and checked from a local source, and writes a code with it on both frameworks.
+  package-smoke:
+    name: package-smoke (${{ matrix.name }})
+    needs: pack
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: windows-x64, runner: windows-2025 }
+          - { name: macos-arm64, runner: macos-15 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Smoke test of the package
+        # Git Bash on Windows, where the shell of a step is PowerShell.
+        shell: bash
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
+
   policy:
     name: policy
     runs-on: ubuntu-24.04
@@ -121,5 +192,7 @@ jobs:
           bash tools/check-licenses.sh
       - name: Hook tests
         run: bash tools/tests/hooks.test.sh
+      - name: Package tests
+        run: bash tools/tests/package.test.sh
       - name: Workflow tests
         run: bash tools/tests/workflows.test.sh

@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+# Exercises tools/check-package.sh, tools/smoke-test-package.sh and tools/release-notes.sh on packages and changelogs that this script builds
+# by hand in a temporary folder. A package here is a zip file with the layout of a NuGet package; the script builds one that passes and then
+# breaks it in one way at a time, and expects what the checker says of each. The smoke test is run with a "dotnet" of this script, which
+# records what it was asked for and builds nothing.
+# Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
+set -u
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+checker="$root/tools/check-package.sh"
+smoke="$root/tools/smoke-test-package.sh"
+release_notes="$root/tools/release-notes.sh"
+
+if ! command -v zip > /dev/null 2>&1 || ! command -v unzip > /dev/null 2>&1; then
+    echo "FAIL  zip and unzip are needed to build the packages of the cases"
+    exit 1
+fi
+
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+# Isolate from the caller's git configuration and environment: the pattern list is the one that each case gives. The cases run in the
+# temporary folder, which is not a repository, so that the configuration of the repository that this script is in is not read either.
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
+unset TUGRA_FORBIDDEN_FILE TUGRA_FORBIDDEN_PATTERNS
+cd "$work" || { echo "FAIL  cannot enter the temporary folder"; exit 1; }
+
+harmless="zz-no-such-word-zz"
+secret="zz-secret-zz"
+url="https://github.com/ToykhanDev/Toykhan.Tugra"
+commit="0123456789abcdef0123456789abcdef01234567"
+
+failures=0
+out=""
+rc=0
+
+run() {
+    out=$("$@" 2>&1)
+    rc=$?
+}
+
+# check <description> <expected exit code> [text the output must contain]
+check() {
+    if [ "$rc" -ne "$2" ]; then
+        echo "FAIL  $1 (exit $rc, expected $2)"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    elif [ $# -ge 3 ] && ! printf '%s\n' "$out" | grep -qF -- "$3"; then
+        echo "FAIL  $1 (output does not contain '$3')"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    else
+        echo "ok    $1"
+    fi
+}
+
+# check_absent <description> <text the output must not contain>
+check_absent() {
+    if printf '%s\n' "$out" | grep -qF -- "$2"; then
+        echo "FAIL  $1 (the output contains '$2')"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    else
+        echo "ok    $1"
+    fi
+}
+
+# ---- the package that passes -----------------------------------------------------------------------------------------------
+
+feed="$work/feed"
+mkdir -p "$feed"
+nupkg="$feed/Toykhan.Tugra.0.1.0.nupkg"
+snupkg="$feed/Toykhan.Tugra.0.1.0.snupkg"
+pkg=""
+sym=""
+made=0
+
+# write_nuspec: the nuspec of $pkg. Each part can be changed by a variable of the same name.
+write_nuspec() {
+    {
+        printf '<?xml version="1.0" encoding="utf-8"?>\n'
+        printf '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">\n'
+        printf '  <metadata>\n'
+        printf '    <id>%s</id>\n' "${id:-Toykhan.Tugra}"
+        printf '    <version>%s</version>\n' "${version:-0.1.0}"
+        printf '    <authors>%s</authors>\n' "${authors:-Toykhan}"
+        printf '    %s\n' "${license:-<license type=\"expression\">MIT</license>}"
+        printf '    %s\n' "${readme-<readme>PACKAGE-README.md</readme>}"
+        printf '    <description>A package that a test made.</description>\n'
+        printf '    %s\n' "${repository-<repository type=\"git\" url=\"$url\" commit=\"$commit\" />}"
+        printf '    %s\n' "${dependencies-<dependencies><group targetFramework=\"net8.0\" /><group targetFramework=\"net10.0\" /></dependencies>}"
+        printf '  </metadata>\n'
+        printf '</package>\n'
+    } > "$pkg/Toykhan.Tugra.nuspec"
+}
+
+# new_package: the files of a package that passes and of the symbols package beside it, each time in folders of their own.
+new_package() {
+    made=$((made + 1))
+    pkg="$work/pkg-$made"
+    sym="$work/sym-$made"
+    mkdir -p "$pkg/_rels" "$pkg/package/services/metadata/core-properties" "$pkg/lib/net8.0" "$pkg/lib/net10.0" \
+        "$sym/lib/net8.0" "$sym/lib/net10.0"
+    printf '<Types />\n' > "$pkg/[Content_Types].xml"
+    printf '<Relationships />\n' > "$pkg/_rels/.rels"
+    printf '<coreProperties />\n' > "$pkg/package/services/metadata/core-properties/0123456789abcdef0123456789abcdef.psmdcp"
+    write_nuspec
+    for framework in net8.0 net10.0; do
+        printf 'MZ\000\000a library that a test made\n' > "$pkg/lib/$framework/Toykhan.Tugra.dll"
+        printf '<doc />\n' > "$pkg/lib/$framework/Toykhan.Tugra.xml"
+        printf 'BSJB a debug file\n' > "$sym/lib/$framework/Toykhan.Tugra.pdb"
+    done
+    printf 'MIT License\n' > "$pkg/LICENSE"
+    printf '# Tugra\n' > "$pkg/PACKAGE-README.md"
+    printf '<Types />\n' > "$sym/[Content_Types].xml"
+}
+
+# pack <folder> <package>: the folder as a zip file.
+pack() {
+    rm -f "${2:?}"
+    (cd "$1" && zip -q -r -X "$2" .)
+}
+
+pack_both() {
+    pack "$pkg" "$nupkg"
+    pack "$sym" "$snupkg"
+}
+
+# case_package <description> <expected exit code> [text that the output must contain]: packs both as they are now and runs the checker.
+case_package() {
+    pack_both
+    TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$nupkg"
+    check "$@"
+}
+
+new_package
+case_package "a package with everything that it needs passes" 0
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$feed"
+check "a folder that has the package passes" 0
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.1.0 "$nupkg"
+check "the tag that is v and the version passes" 0
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.1.1 "$nupkg"
+check "a tag that names another version is rejected" 1 "the tag is 'v0.1.1' and the version of the package is '0.1.0'"
+new_package
+dependencies='<dependencies />' write_nuspec
+case_package "a package whose nuspec has no groups passes" 0
+
+# ---- the files ----------------------------------------------------------------------------------------------------------------
+
+for file in lib/net8.0/Toykhan.Tugra.dll lib/net10.0/Toykhan.Tugra.dll lib/net8.0/Toykhan.Tugra.xml lib/net10.0/Toykhan.Tugra.xml LICENSE; do
+    new_package
+    rm "${pkg:?}/${file:?}"
+    case_package "a package without $file is rejected" 1 "the package has no $file"
+done
+new_package
+printf 'x\n' > "$pkg/lib/net8.0/Other.dll"
+case_package "another library in the package is rejected" 1 "unexpected file in the package: lib/net8.0/Other.dll"
+new_package
+printf 'x\n' > "$pkg/lib/net10.0/Toykhan.Tugra.pdb"
+case_package "debug symbols in the package are rejected" 1 "unexpected file in the package: lib/net10.0/Toykhan.Tugra.pdb"
+new_package
+mkdir -p "$pkg/lib/net9.0"
+printf 'x\n' > "$pkg/lib/net9.0/Toykhan.Tugra.dll"
+case_package "a library for another framework is rejected" 1 "unexpected file in the package: lib/net9.0/Toykhan.Tugra.dll"
+new_package
+printf 'x\n' > "$pkg/README.md"
+case_package "a file that is not part of a package of this library is rejected" 1 "unexpected file in the package: README.md"
+
+# ---- the nuspec --------------------------------------------------------------------------------------------------------------
+
+new_package
+group='<group targetFramework="net8.0"><dependency id="Some.Package" version="1.0.0" /></group>'
+dependencies="<dependencies>$group</dependencies>" write_nuspec
+case_package "a dependency is rejected" 1 "the package has a dependency (Some.Package)"
+group='<group targetFramework="net8.0"><frameworkReference name="Microsoft.AspNetCore.App" /></group>'
+dependencies="<frameworkReferences>$group</frameworkReferences>" write_nuspec
+case_package "a reference to a shared framework is rejected" 1 "reference to the framework"
+dependencies='<frameworkAssemblies><frameworkAssembly assemblyName="System.Web" /></frameworkAssemblies>' write_nuspec
+case_package "a reference to an assembly of the framework is rejected" 1 "reference to the framework"
+license='<license type="expression">Apache-2.0</license>' write_nuspec
+case_package "another license is rejected" 1 "the license expression of the nuspec is not MIT"
+license='<license type="file">LICENSE</license>' write_nuspec
+case_package "a license that is a file is rejected" 1 "the license expression of the nuspec is not MIT"
+authors='Somebody' write_nuspec
+case_package "another author is rejected" 1 "the authors of the nuspec are not Toykhan"
+repository='' write_nuspec
+case_package "a nuspec without a repository is rejected" 1 "the repository of the nuspec is not $url"
+repository="<repository type=\"git\" url=\"https://github.com/Somebody/Else\" commit=\"$commit\" />" write_nuspec
+case_package "another repository is rejected" 1 "the repository of the nuspec is not $url"
+repository="<repository type=\"git\" url=\"$url\" />" write_nuspec
+case_package "a repository without a commit is rejected" 1 "the repository of the nuspec names no commit"
+repository="<repository type=\"git\" url=\"$url\" commit=\"main\" />" write_nuspec
+case_package "a repository whose commit is not a commit is rejected" 1 "the repository of the nuspec names no commit"
+readme='' write_nuspec
+case_package "a nuspec without a readme is rejected" 1 "the readme of the nuspec is not PACKAGE-README.md"
+readme='<readme>LICENSE</readme>' write_nuspec
+case_package "another readme is rejected" 1 "the readme of the nuspec is not PACKAGE-README.md"
+new_package
+rm "${pkg:?}/PACKAGE-README.md"
+case_package "a package without its readme is rejected" 1 "the package has no PACKAGE-README.md"
+new_package
+id=Toykhan.Other write_nuspec
+case_package "another id is rejected" 1 "the id of the package is 'Toykhan.Other'"
+
+# ---- the symbols package -------------------------------------------------------------------------------------------------------
+
+new_package
+pack_both
+rm "${snupkg:?}"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$nupkg"
+check "a package without its symbols package is rejected" 1 "there is no symbols package"
+for framework in net8.0 net10.0; do
+    new_package
+    rm "${sym:?}/lib/${framework:?}/Toykhan.Tugra.pdb"
+    case_package "a symbols package without the symbols of $framework is rejected" 1 "the symbols package has no lib/$framework/Toykhan.Tugra.pdb"
+done
+
+# ---- forbidden patterns and paths of a machine --------------------------------------------------------------------------------
+
+new_package
+printf '# %s\n' "$secret" > "$pkg/PACKAGE-README.md"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in a text file is rejected" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+check_absent "and it is not printed" "$secret"
+new_package
+printf 'MZ\000\000' > "$pkg/lib/net8.0/Toykhan.Tugra.dll"
+printf '%s' "$secret" | sed 's/./&\x00/g' >> "$pkg/lib/net8.0/Toykhan.Tugra.dll"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in a UTF-16 string of a library is rejected" 1 "forbidden pattern in the strings of the package: lib/net8.0/Toykhan.Tugra.dll"
+new_package
+printf 'x\n' > "$pkg/$secret.txt"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in a file name is rejected" 1 "forbidden pattern in the name of a file of the package"
+check_absent "and the name is not printed" "$secret"
+new_package
+printf 'BSJB %s\n' "$secret" > "$sym/lib/net8.0/Toykhan.Tugra.pdb"
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in the symbols package is rejected" 1 "forbidden pattern in the content of the symbols package"
+for path in '/home/somebody/src' '/Users/somebody/src' 'C:\Users\somebody' 'D:\a\repo' '/tmp/build' '/__w/repo' '/root/src' '/var/folders/x'; do
+    new_package
+    printf 'MZ\000\000%s\n' "$path" > "$pkg/lib/net10.0/Toykhan.Tugra.dll"
+    case_package "a path of a machine in a library is rejected ($path)" 1 "has a path of a machine in it"
+done
+new_package
+printf '<doc>/home/somebody/src</doc>\n' > "$pkg/lib/net8.0/Toykhan.Tugra.xml"
+case_package "a path of a machine in the documentation file is rejected" 1 "lib/net8.0/Toykhan.Tugra.xml has a path of a machine in it"
+new_package
+printf 'BSJB /home/somebody/src\n' > "$sym/lib/net10.0/Toykhan.Tugra.pdb"
+case_package "a path of a machine in the symbols is rejected" 1 \
+    "the symbols package: lib/net10.0/Toykhan.Tugra.pdb has a path of a machine in it"
+
+# ---- the pattern list and the call --------------------------------------------------------------------------------------------
+
+new_package
+pack_both
+run bash "$checker" "$nupkg"
+check "no pattern list is an error" 2 "no pattern source"
+TUGRA_FORBIDDEN_PATTERNS="tree => Toykhan" run bash "$checker" "$nupkg"
+check "a list of tree lines alone has nothing for a package" 2 "every line of the list is a tree line"
+TUGRA_FORBIDDEN_PATTERNS=$'tree => Toykhan\n'$harmless run bash "$checker" "$nupkg"
+check "a tree line is left out" 0
+TUGRA_FORBIDDEN_PATTERNS='[' run bash "$checker" "$nupkg"
+check "a pattern that grep cannot use is an error" 2 "the check could not run"
+printf '%s\n' "$harmless" > "$work/list.txt"
+TUGRA_FORBIDDEN_FILE="$work/list.txt" run bash "$checker" "$nupkg"
+check "the list can be a file" 0
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker"
+check "no argument is a usage error" 2 "usage"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$work/none.nupkg"
+check "a package that is not there is an error" 2 "is not a file"
+mkdir -p "$work/empty" "$work/two"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$work/empty"
+check "a folder without a package is an error" 2 "must have one"
+cp "$nupkg" "$work/two/Toykhan.Tugra.0.1.0.nupkg"
+cp "$nupkg" "$work/two/Toykhan.Tugra.0.2.0.nupkg"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$work/two"
+check "a folder with two packages is an error" 2 "must have one"
+printf 'not a zip\n' > "$work/broken.nupkg"
+TUGRA_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$work/broken.nupkg"
+check "a file that is not a zip is an error" 2 "cannot be opened"
+
+# ---- the smoke test ----------------------------------------------------------------------------------------------------------
+
+# A "dotnet" that records each call, the folders that it was given for NuGet and the project that it was to build.
+mkdir -p "$work/bin"
+cat > "$work/bin/dotnet" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$STUB_LOG/calls"
+printf '%s\n' "$NUGET_PACKAGES" > "$STUB_LOG/packages"
+printf '%s\n' "$NUGET_HTTP_CACHE_PATH" > "$STUB_LOG/http-cache"
+cp NuGet.Config smoke.csproj Program.cs "$STUB_LOG/"
+ls ../feed > "$STUB_LOG/feed"
+exit "${STUB_EXIT:-0}"
+STUB
+chmod +x "$work/bin/dotnet"
+
+# run_smoke <arguments...>: the smoke test with the stub, temporary and log folders of its own, and the folders of NuGet of a person set.
+log=""
+tmp=""
+run_smoke() {
+    made=$((made + 1))
+    log="$work/log-$made"
+    tmp="$work/tmp-$made"
+    mkdir -p "$log" "$tmp"
+    PATH="$work/bin:$PATH" STUB_LOG="$log" TMPDIR="$tmp" NUGET_PACKAGES="$work/of-a-person" \
+        NUGET_HTTP_CACHE_PATH="$work/of-a-person-http" run sh "$smoke" "$@"
+}
+
+# logged <description> <file of the log> <text that it must contain>
+logged() {
+    if grep -q -F -- "$3" "$log/$2" 2> /dev/null; then
+        echo "ok    $1"
+    else
+        echo "FAIL  $1 (no '$3' in $2)"
+        failures=$((failures + 1))
+    fi
+}
+
+new_package
+pack_both
+run_smoke "$feed"
+check "the smoke test of a package that runs passes" 0 "smoke-test-package: ok"
+logged "it runs net8.0" calls "run -c Release -f net8.0"
+logged "and net10.0" calls "run -c Release -f net10.0"
+logged "the project builds both" smoke.csproj "<TargetFrameworks>net8.0;net10.0</TargetFrameworks>"
+logged "it takes the version of the file name" smoke.csproj '<PackageReference Include="Toykhan.Tugra" Version="[0.1.0]" />'
+logged "the package comes from the local source alone" NuGet.Config '<package pattern="Toykhan.Tugra" />'
+logged "the local source has the package" feed "Toykhan.Tugra.0.1.0.nupkg"
+logged "the program writes a PNG file" Program.cs "WritePng"
+logged "the program looks at the SVG" Program.cs '"<svg"'
+logged "the packages of NuGet go to a folder of the script" packages "$tmp/"
+logged "and so does its HTTP cache" http-cache "$tmp/"
+if [ -z "$(ls -A "$tmp")" ]; then
+    echo "ok    the temporary folder is removed"
+else
+    echo "FAIL  the temporary folder is left"
+    failures=$((failures + 1))
+fi
+run_smoke "$feed" net10.0
+check "the frameworks can be named" 0
+if grep -q net8.0 "$log/calls"; then
+    echo "FAIL  a framework that was not named is run"
+    failures=$((failures + 1))
+else
+    echo "ok    and no other is run"
+fi
+STUB_EXIT=1 run_smoke "$feed"
+check "a framework that fails fails the smoke test" 1 "FAILED on net8.0"
+run_smoke
+check "the smoke test without a folder is a usage error" 2 "usage"
+run_smoke "$work/empty"
+check "a folder without a package is an error" 2 "there must be one Toykhan.Tugra"
+run_smoke "$work/two"
+check "a folder with two packages is an error" 2 "there must be one Toykhan.Tugra"
+
+# ---- the notes of a release --------------------------------------------------------------------------------------------------
+
+changelog="$work/CHANGELOG.md"
+printf '%s\n' '# Changelog' '' '## [Unreleased]' '' 'Later.' '' '## [0.1.0] - 2027-01-01' '' 'The first.' '' '### Added' '' '- A thing.' \
+    '' '## [0.0.1]' '' '## [0.0.0]' '' 'Old.' > "$changelog"
+run bash "$release_notes" 0.1.0 "$changelog"
+check "the notes of a version are printed" 0 "- A thing."
+check_absent "without the notes of the others" "Later."
+check_absent "nor the older ones" "Old."
+check_absent "nor the heading" "## [0.1.0]"
+run bash "$release_notes" 0.2.0 "$changelog"
+check "a version without a section is an error" 1 "has no notes"
+run bash "$release_notes" 0.0.1 "$changelog"
+check "a section without notes is an error" 1 "has no notes"
+run bash "$release_notes" 0.1 "$changelog"
+check "a part of a version is not the version" 1 "has no notes"
+run bash "$release_notes"
+check "no version is a usage error" 2 "usage"
+run bash "$release_notes" 0.1.0 "$work/none.md"
+check "a changelog that cannot be read is an error" 2 "cannot read"
+
+if [ "$failures" -ne 0 ]; then
+    echo "$failures case(s) failed"
+    exit 1
+fi
+exit 0

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Looks at .github/workflows/ci.yml for the rules that it has to keep, and shows that each rule is one that the check can break, by breaking a
-# copy of the file in the way that the rule is about. The file is read as text (a job is a key of two spaces under "jobs:"; the comments of
-# YAML are left out, but a line that starts with "#" inside a block of text, after "|" or ">", is a part of that text and is kept), so a check
-# is only as good as the layout of the file; GitHub itself parses the YAML, and that is not done here.
+# Looks at .github/workflows/ci.yml and release.yml for the rules that they have to keep, and shows that each rule is one that the check
+# can break, by breaking a copy of the file in the way that the rule is about. A file is read as text (a job is a key of two spaces under
+# "jobs:"; the comments of YAML are left out, but a line that starts with "#" inside a block of text, after "|" or ">", is a part of that
+# text and is kept), so a check is only as good as the layout of the file; GitHub itself parses the YAML, and that is not done here.
 #
 # The rules:
 #   1. Every action is used by the full commit that it was pinned to, with the version in a comment.
@@ -10,18 +10,24 @@
 #   3. The job build-test builds and tests on Linux, Windows and macOS, with the runtime of .NET 8 next to the SDK of global.json, and the tests
 #      of both frameworks are run.
 #   4. The job policy reads the whole history and runs the checks of the repository: identity, commit messages, forbidden patterns (with the
-#      secret), dependency licenses, and the tests of the hooks and of the workflows.
-#   5. It runs on pull_request and on a push of main only, and the secret is named in one line, which gives it to the scan.
+#      secret), dependency licenses, and the tests of the hooks, of the package scripts and of the workflows.
+#   5. It runs on pull_request and on a push of main only, and the secret is named in two lines, which give it to the scan and to the check of
+#      the package.
 #   6. Nothing switches a job or a step off or hides its failure: the only condition is that of the upload after a failure, and there is no
-#      continue-on-error, "||", "set +e", "shell:" or "defaults:".
+#      continue-on-error, "||", "set +e", "shell:" or "defaults:", but for the "shell: bash" of the smoke test, which Windows needs.
 #   7. The head of each job, the list of its steps, its checkout and each step that builds, tests or checks are exactly the text that is
-#      written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text.
+#      written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text, but an
+#      action is pinned to one commit in both workflows.
+#   8. The jobs pack and package-smoke of ci.yml pack the library, check the package and try it on three systems.
+#   9. release.yml runs on a tag v* only. The job verify builds, tests, packs and checks; publish waits for it and for the environment "nuget",
+#      builds nothing and alone has the key; github-release alone may write, and makes a draft.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 ci="$root/.github/workflows/ci.yml"
+release="$root/.github/workflows/release.yml"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -36,7 +42,9 @@ code_lines() {
         block && (indent < 0 || indent > key) { print; next }
         { block = 0 }
         /^ *#/ { next }
-        /(:|^ *-) +[|>][0-9+-]*( +#.*)? *$/ { block = 1; key = match($0, /[^ -]/) - 1 }
+        # A block that is an item of a list ("- |") is measured from the column of its dash: its lines may stand before the "|".
+        /^ *- +[|>][0-9+-]*( +#.*)? *$/ { block = 1; key = match($0, /-/) - 1; print; next }
+        /: +[|>][0-9+-]*( +#.*)? *$/ { block = 1; key = match($0, /[^ -]/) - 1 }
         { print }
     ' "$1"
 }
@@ -94,11 +102,15 @@ same() {
 
 # problems_guard <ci.yml>: what could run the workflow with other rights, show the secret, or switch a check off.
 problems_guard() {
-    local file=$1 found
+    local file=$1 found wanted
     found=$(code_lines "$file" | awk '/^on:/ { inside = 1; next } /^[^ ]/ { inside = 0 } inside && NF { print }')
     [ "$found" = $'  pull_request:\n  push:\n    branches: [main]' ] || echo "the triggers are not pull_request and a push of main alone"
     found=$(code_lines "$file" | grep -i -E 'secrets|TUGRA_FORBIDDEN_PATTERNS')
-    [ "$found" = '          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}' ] || echo "the secret is used elsewhere"
+    wanted='          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}'
+    [ "$found" = "$wanted"$'\n'"$wanted" ] &&
+        step_lines "$file" pack 'name: Check the package' | grep -q -x -F "$wanted" &&
+        step_lines "$file" policy 'name: Forbidden patterns' | grep -q -x -F "$wanted" ||
+        echo "the secret is used elsewhere"
     found=$(code_lines "$file" | grep -E '^[[:space:]]*(-[[:space:]]+)?if:')
     [ "$found" = '        if: failure()' ] &&
         step_lines "$file" build-test 'name: Upload the crash and hang data of the tests' | grep -q -x -F "$found" ||
@@ -106,7 +118,10 @@ problems_guard() {
     code_lines "$file" | grep -q 'continue-on-error' && echo "continue-on-error is used"
     # "||" is allowed inside an expression of GitHub and between two tests of the shell ("[ ... ] || [ ... ]") only.
     code_lines "$file" | sed -E 's/\$\{\{[^}]*\}\}//g; s/\] \|\| \[//g' | grep -q -E '\|\||set \+e' && echo "a failure is swallowed"
-    code_lines "$file" | grep -q -E '^[[:space:]]*(-[[:space:]]+)?(shell|defaults):' && echo "a step has a shell of its own"
+    found=$(code_lines "$file" | grep -E '^[[:space:]]*(-[[:space:]]+)?(shell|defaults):')
+    [ "$found" = '        shell: bash' ] &&
+        step_lines "$file" package-smoke 'name: Smoke test of the package' | grep -q -x -F "$found" ||
+        echo "a step has a shell of its own"
 }
 
 # problems_build <ci.yml>: what is wrong with the job that builds and tests.
@@ -176,6 +191,7 @@ problems_policy() {
     printf '%s\n' "$block" | grep -q -F 'bash tools/check-licenses.sh' || echo "policy does not check the dependency licenses"
     printf '%s\n' "$block" | grep -q -F 'bash tools/tests/hooks.test.sh' || echo "policy does not run the hook tests"
     printf '%s\n' "$block" | grep -q -F 'bash tools/tests/workflows.test.sh' || echo "policy does not run the workflow tests"
+    printf '%s\n' "$block" | grep -q -F 'bash tools/tests/package.test.sh' || echo "policy does not run the package tests"
     same "the head of the job policy" "$(head_lines "$1" policy)" <<'EOT'
     name: policy
     runs-on: ubuntu-24.04
@@ -198,6 +214,7 @@ EOT
       - uses: actions/setup-dotnet@<pin>
       - name: Dependency licenses
       - name: Hook tests
+      - name: Package tests
       - name: Workflow tests
 EOT
     same "the checkout of the job policy" "$(checkout_lines "$1" policy)" <<'EOT'
@@ -265,9 +282,267 @@ EOT
       - name: Hook tests
         run: bash tools/tests/hooks.test.sh
 EOT
+    same "the step of the package tests" "$(step_lines "$1" policy 'name: Package tests')" <<'EOT'
+      - name: Package tests
+        run: bash tools/tests/package.test.sh
+EOT
     same "the step of the workflow tests" "$(step_lines "$1" policy 'name: Workflow tests')" <<'EOT'
       - name: Workflow tests
         run: bash tools/tests/workflows.test.sh
+EOT
+}
+
+# job_names <workflow file>: the jobs, in their order, on one line.
+job_names() {
+    code_lines "$1" | awk '
+        /^[^ #]/ { in_jobs = ($0 == "jobs:"); next }
+        in_jobs && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { sub(/:$/, "", $1); print $1 }' | tr '\n' ' '
+}
+
+# whole_job <workflow file> <job>: all the lines of a job, without blank lines, comments and the commits of the actions.
+whole_job() { job_lines "$1" "$2" | grep -v '^[[:space:]]*$' | without_pins; }
+
+# problems_jobs <ci.yml>: a job that is added or left out.
+problems_jobs() {
+    [ "$(job_names "$1")" = "build-test pack package-smoke policy " ] || echo "the jobs are not build-test, pack, package-smoke and policy"
+}
+
+# problems_one_commit <file>...: an action that is pinned to two commits.
+problems_one_commit() {
+    local file
+    for file in "$@"; do code_lines "$file"; done | sed -n -E 's/^[[:space:]]*(-[[:space:]]+)?uses: (.*)$/\2/p' | sort -u |
+        awk -F '@' '{ count[$1]++ } END { for (action in count) if (count[action] > 1) print action " is pinned to two commits" }'
+}
+
+# problems_pack <ci.yml>
+problems_pack() {
+    same "the job pack" "$(whole_job "$1" pack)" <<'EOT'
+    name: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@<pin>
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack src/Toykhan.Tugra -c Release -o artifacts/packages
+      - name: Check the package
+        env:
+          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Pull request from a fork: the pattern list is not available here, so the check of the package is skipped."
+            echo "A maintainer runs it before merging."
+            exit 0
+          fi
+          bash tools/check-package.sh artifacts/packages
+      - name: What is in the package
+        run: |
+          unzip -l artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg Toykhan.Tugra.nuspec
+      - name: Upload the package
+        uses: actions/upload-artifact@<pin>
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+          retention-days: 14
+EOT
+}
+
+# problems_smoke <ci.yml>
+problems_smoke() {
+    same "the job package-smoke" "$(whole_job "$1" package-smoke)" <<'EOT'
+    name: package-smoke (${{ matrix.name }})
+    needs: pack
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: windows-x64, runner: windows-2025 }
+          - { name: macos-arm64, runner: macos-15 }
+    steps:
+      - uses: actions/checkout@<pin>
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Download the package
+        uses: actions/download-artifact@<pin>
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Smoke test of the package
+        shell: bash
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
+EOT
+}
+
+# problems_release_guard <release.yml>: when it runs, with what rights, and who sees the secrets.
+problems_release_guard() {
+    local file=$1 found wanted
+    [ "$(job_names "$file")" = "verify publish github-release " ] || echo "the jobs are not verify, publish and github-release"
+    found=$(code_lines "$file" | awk '/^on:/ { inside = 1; next } /^[^ ]/ { inside = 0 } inside && NF { print }')
+    [ "$found" = $'  push:\n    tags: ["v*"]' ] || echo "the release is not started by a tag v* alone"
+    found=$(code_lines "$file" | awk '/^permissions:/ { inside = 1; next } /^[^ ]/ { inside = 0 } inside && NF { print }')
+    [ "$found" = "  contents: read" ] || echo "the permissions of the workflow are not contents: read alone"
+    found=$(code_lines "$file" | grep -E '^ +permissions:|: write')
+    [ "$found" = $'    permissions:\n      contents: write' ] &&
+        [ "$(job_lines "$file" github-release | grep -E '^ +permissions:|: write')" = "$found" ] ||
+        echo "a job other than github-release has rights of its own"
+    [ "$(code_lines "$file" | grep -c 'actions/checkout@')" -eq "$(code_lines "$file" | grep -c 'persist-credentials: false')" ] ||
+        echo "a checkout keeps the credentials"
+    found=$(code_lines "$file" | grep -i -E 'secrets' | sed 's/^ *//' | sort | uniq -c | sed 's/^ *//')
+    wanted=$'1 NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}\n2 TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}'
+    [ "$found" = "$wanted" ] || echo "a secret is used elsewhere"
+    found=$(code_lines "$file" | grep -E '^[[:space:]]*(-[[:space:]]+)?if:')
+    [ "$found" = '        if: failure()' ] &&
+        step_lines "$file" verify 'name: Upload the crash and hang data of the tests' | grep -q -x -F "$found" ||
+        echo "a condition other than that of the upload after a failure is there"
+    code_lines "$file" | grep -q 'continue-on-error' && echo "continue-on-error is used"
+    code_lines "$file" | grep -q -E '\|\||set \+e' && echo "a failure is swallowed"
+    code_lines "$file" | grep -q -E '^[[:space:]]*(-[[:space:]]+)?(shell|defaults):' && echo "a step has a shell of its own"
+}
+
+# problems_verify <release.yml>
+problems_verify() {
+    same "the job verify" "$(whole_job "$1" verify)" <<'EOT'
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@<pin>
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag $GITHUB_REF_NAME is not on a commit of main. A release is made from main only."
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: >
+          dotnet test -c Release --no-build
+          --blame-crash --blame-hang-timeout 10m
+          --results-directory "${{ runner.temp }}/test-results"
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@<pin>
+        with:
+          name: test-blame-release
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Pack
+        run: dotnet pack src/Toykhan.Tugra -c Release --no-build -o artifacts/packages
+      - name: Check the package
+        env:
+          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
+        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages
+      - name: What is in the package
+        run: |
+          unzip -l artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg Toykhan.Tugra.nuspec
+      - name: The changelog has notes for this version
+        run: bash tools/release-notes.sh "${GITHUB_REF_NAME#v}"
+      - name: Upload the package
+        uses: actions/upload-artifact@<pin>
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+          retention-days: 30
+EOT
+}
+
+# problems_publish <release.yml>
+problems_publish() {
+    same "the job publish" "$(whole_job "$1" publish)" <<'EOT'
+    name: publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: nuget
+    steps:
+      - uses: actions/checkout@<pin>
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag $GITHUB_REF_NAME is not on a commit of main. A release is made from main only."
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          global-json-file: global.json
+      - name: Download the package
+        uses: actions/download-artifact@<pin>
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Check the package
+        env:
+          TUGRA_FORBIDDEN_PATTERNS: ${{ secrets.TUGRA_FORBIDDEN_PATTERNS }}
+        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "The secret NUGET_API_KEY of the environment nuget is not set."
+            exit 1
+          fi
+          dotnet nuget push artifacts/packages/Toykhan.Tugra.[0-9]*.nupkg --no-symbols --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Tugra.[0-9]*.snupkg --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
+EOT
+}
+
+# problems_draft <release.yml>
+problems_draft() {
+    same "the job github-release" "$(whole_job "$1" github-release)" <<'EOT'
+    name: github-release
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@<pin>
+        with:
+          persist-credentials: false
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          bash tools/release-notes.sh "$version" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag ${prerelease:+--prerelease} --title "Tugra $version" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
 EOT
 }
 
@@ -291,10 +566,20 @@ expect() {
     fi
 }
 
-if [ ! -r "$ci" ]; then
-    echo "FAIL  there is no .github/workflows/ci.yml"
-    exit 1
-fi
+for workflow in "$ci" "$release"; do
+    if [ ! -r "$workflow" ]; then
+        echo "FAIL  there is no .github/workflows/${workflow##*/}"
+        exit 1
+    fi
+done
+
+# ---- the reading of the files -----------------------------------------------------------------------------------------------------
+
+# A block that is an item of a list is measured from its dash: a line that stands no deeper than the "|" is still a part of its text.
+printf '%s\n' 'steps:' '  - |' '   # kept at three' '    # kept at four' '  # dropped at two' '  - >' '    # kept folded' \
+    '  - run: x' '    # dropped after the block' > "$work/items.yml"
+expect "a block that is an item of a list keeps its lines that start with #" "$(code_lines "$work/items.yml" | tr '\n' '~' |
+    grep -v -x -F 'steps:~  - |~   # kept at three~    # kept at four~  - >~    # kept folded~  - run: x~')"
 
 # ---- the file as it is ------------------------------------------------------------------------------------------------------------
 
@@ -303,6 +588,15 @@ expect "the token only reads and no checkout keeps the credentials" "$(problems_
 expect "the job build-test keeps its rules" "$(problems_build "$ci")"
 expect "the job policy keeps its rules" "$(problems_policy "$ci")"
 expect "nothing runs with other rights, shows the secret or switches a check off" "$(problems_guard "$ci")"
+expect "the jobs of the workflow are those of the rules" "$(problems_jobs "$ci")"
+expect "the job pack keeps its rules" "$(problems_pack "$ci")"
+expect "the job package-smoke keeps its rules" "$(problems_smoke "$ci")"
+expect "the actions of the release are pinned" "$(problems_pins "$release")"
+expect "an action is pinned to one commit" "$(problems_one_commit "$ci" "$release")"
+expect "the release runs on a tag, with its rights and secrets where they belong" "$(problems_release_guard "$release")"
+expect "the job verify keeps its rules" "$(problems_verify "$release")"
+expect "the job publish keeps its rules" "$(problems_publish "$release")"
+expect "the job github-release keeps its rules" "$(problems_draft "$release")"
 
 # ---- a break of each rule is found ------------------------------------------------------------------------------------------------
 
@@ -387,6 +681,49 @@ broken "a step added to the build is found" 's|^      - name: Build$|      - run
     problems_build "the steps of the job build-test"
 broken "a step added to the checks is found" 's|^      - name: Commit identity$|      - run: git checkout main\n&|' \
     problems_policy "the steps of the job policy"
+
+broken "missing package tests are found" '/tests\/package.test.sh/d' problems_policy "package tests"
+broken "a job that is added is found" 's|^  policy:$|  other:\n    runs-on: ubuntu-24.04\n&|' problems_jobs "the jobs are not"
+broken "a package that is not checked is found" '/bash tools\/check-package.sh/d' problems_pack "the job pack"
+broken "a check of the package that is skipped is found" 's|"\$IS_FORK" = "true"|"$IS_FORK" != "x"|' problems_pack "the job pack"
+broken "a smoke test on fewer systems is found" '/name: macos-arm64/d' problems_smoke "the job package-smoke"
+broken "a smoke test of one framework is found" 's|artifacts/packages net8.0 net10.0|artifacts/packages net10.0|' \
+    problems_smoke "the job package-smoke"
+broken "a smoke test that does not wait for the package is found" '/needs: pack/d' problems_smoke "the job package-smoke"
+broken "a shell of bash in another step is found" 's|^      - name: Hook tests$|&\n        shell: bash|' problems_guard "shell of its own"
+
+# broken_release <description> <sed program that changes release.yml> <function that looks> <text that it must find>
+broken_release() {
+    sed -E "$2" "$release" > "$copy"
+    expect "$1" "$("$3" "$copy")" "$4"
+}
+
+broken_release "a release by a branch is found" 's|^    tags: \["v\*"\]$|    branches: [main]|' problems_release_guard "tag v*"
+broken_release "a release that may write everywhere is found" 's|^  contents: read$|  contents: write|' \
+    problems_release_guard "not contents: read alone"
+broken_release "a publishing job with rights of its own is found" 's|^    environment: nuget$|&\n    permissions:\n      id-token: write|' \
+    problems_release_guard "rights of its own"
+broken_release "a key given to the tests is found" \
+    's|^        run: dotnet build -c Release$|        env:\n          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}\n&|' \
+    problems_release_guard "a secret is used elsewhere"
+broken_release "a checkout of the release that keeps the credentials is found" 's|persist-credentials: false|persist-credentials: true|' \
+    problems_release_guard "keeps the credentials"
+broken_release "a swallowed failure of the release is found" 's|release-notes.sh "\$\{GITHUB_REF_NAME#v\}"$|& \|\| true|' \
+    problems_release_guard "swallowed"
+broken_release "a tag that may be off main is found" 's|--is-ancestor "\$GITHUB_SHA" origin/main|--is-ancestor origin/main origin/main|' \
+    problems_verify "the job verify"
+broken_release "a release without tests is found" '/dotnet test -c Release/d' problems_verify "the job verify"
+broken_release "a package that is not checked against the tag is found" 's|--tag "\$GITHUB_REF_NAME" ||' problems_verify "the job verify"
+broken_release "a publication without approval is found" '/environment: nuget/d' problems_publish "the job publish"
+broken_release "a publication that does not wait for the checks is found" '/needs: verify/d' problems_publish "the job publish"
+broken_release "a build beside the key is found" 's|^      - name: Push to nuget.org$|      - run: dotnet build\n&|' \
+    problems_publish "the job publish"
+broken_release "a release that is not a draft is found" 's| --draft | |' problems_draft "the job github-release"
+broken_release "an action of the release by a branch is found" 's|(uses: actions/download-artifact@)[0-9a-f]{40}|\1main|' \
+    problems_pins "an action is not pinned by a commit"
+
+sed -E 's|(uses: actions/checkout@)[0-9a-f]{40}|\10000000000000000000000000000000000000000|' "$release" > "$copy"
+expect "an action that is pinned to two commits is found" "$(problems_one_commit "$ci" "$copy")" "pinned to two commits"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"

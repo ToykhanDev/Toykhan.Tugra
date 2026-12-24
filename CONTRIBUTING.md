@@ -23,7 +23,8 @@ This enables the hooks in `.githooks`. They run before every commit and check fo
    A line of the list is an extended regular expression, or `tree [!path ...] => expression`, which is looked for only in the
    files as they are now. The head of `tools/check-forbidden.sh` describes the format.
 
-A second hook checks the commit message (see below). CI runs the same checks, so skipping the hooks does not skip the rules.
+A second hook checks the commit message (see below). CI repeats the identity, commit message and forbidden pattern checks, so skipping
+the hooks does not skip those. The branch and file size rules are kept by the hook and by review.
 
 ## Branches and pull requests
 
@@ -50,13 +51,43 @@ dotnet build -c Release
 dotnet test -c Release --no-build      # net8.0 and net10.0; the runtimes of both are needed
 bash tools/check-licenses.sh           # after a restore
 bash tools/tests/hooks.test.sh
+bash tools/tests/package.test.sh      # the package checker, the smoke test and the release notes; needs zip and unzip
 bash tools/tests/workflows.test.sh
 ```
 
 Changes come with tests.
+
+The C# blocks of `README.md` and of `src/Toykhan.Tugra/PACKAGE-README.md` are the regions of `DocumentationSamplesTests`, byte for byte:
+change the two together.
+
+## Packages and releases
+
+```bash
+dotnet pack src/Toykhan.Tugra -c Release -o artifacts/packages    # a package and a symbols package
+bash tools/check-package.sh artifacts/packages                    # what is in it, its license, that it has no dependency
+bash tools/smoke-test-package.sh artifacts/packages               # installs it in a project of its own, for net8.0 and net10.0
+```
+
+The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the commit.
+To release, a maintainer moves the notes of `CHANGELOG.md` under a heading `## [X.Y.Z]`, merges that, and pushes the tag on a commit of
+`main`. `.github/workflows/release.yml` then builds, tests, packs and checks the package, and publishes it to nuget.org only after a
+maintainer has approved the job.
 
 ## Sources and dependencies
 
 - The encoders are written from public descriptions of the symbologies. Do not copy or adapt code from another
   QR code or barcode library.
 - The library has no runtime dependency, and none is added.
+
+## Test data
+
+Sample texts and test data are invented. Do not add real documents, logos, names or data that belong to a company or a person. The theme of
+the examples and the tests is an invented bookshop with its books, orders and shelves.
+
+## License of contributions
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
+
+## Conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

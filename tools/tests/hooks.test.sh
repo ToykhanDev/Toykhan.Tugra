@@ -404,7 +404,7 @@ git reset -q --hard "$base"
 mkdir -p "$work/ignores/out" "$work/ignores/samples/Sample/out" "$work/ignores/src/Lib/bin" "$work/ignores/artifacts/packages"
 git -C "$work/ignores" init -q
 cp "$root/.gitignore" "$work/ignores/.gitignore"
-run git -C "$work/ignores" check-ignore -q out/hello.pdf
+run git -C "$work/ignores" check-ignore -q out/sample.png
 check "the folder out/ at the root is ignored" 0
 run git -C "$work/ignores" check-ignore -q samples/Sample/out/data.txt
 check "a folder called out below the root is not ignored" 1
