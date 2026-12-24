@@ -96,13 +96,32 @@ write_nuspec() {
     } > "$pkg/Toykhan.Tugra.nuspec"
 }
 
+link="https://raw.githubusercontent.com/ToykhanDev/Toykhan.Tugra/$commit/*"
+
+# write_pdb <file> [text]: a portable PDB as far as the checker reads it, with the Source Link of the commit and the text.
+write_pdb() {
+    printf 'BSJB {"documents":{"/_/*":"%s"}} %s\n' "$link" "${2:-}" > "$1"
+}
+
+# write_symbols_nuspec: the nuspec of $sym.
+write_symbols_nuspec() {
+    {
+        printf '<package>\n  <metadata>\n'
+        printf '    <id>%s</id>\n' "${id:-Toykhan.Tugra}"
+        printf '    <version>%s</version>\n' "${version:-0.1.0}"
+        printf '  </metadata>\n</package>\n'
+    } > "$sym/Toykhan.Tugra.nuspec"
+}
+
 # new_package: the files of a package that passes and of the symbols package beside it, each time in folders of their own.
 new_package() {
+    local framework
     made=$((made + 1))
     pkg="$work/pkg-$made"
     sym="$work/sym-$made"
     mkdir -p "$pkg/_rels" "$pkg/package/services/metadata/core-properties" "$pkg/lib/net8.0" "$pkg/lib/net10.0" \
-        "$sym/lib/net8.0" "$sym/lib/net10.0"
+        "$sym/lib/net8.0" "$sym/lib/net10.0" \
+        "$sym/_rels" "$sym/package/services/metadata/core-properties"
     printf '<Types />\n' > "$pkg/[Content_Types].xml"
     printf '<Relationships />\n' > "$pkg/_rels/.rels"
     printf '<coreProperties />\n' > "$pkg/package/services/metadata/core-properties/0123456789abcdef0123456789abcdef.psmdcp"
@@ -110,11 +129,14 @@ new_package() {
     for framework in net8.0 net10.0; do
         printf 'MZ\000\000a library that a test made\n' > "$pkg/lib/$framework/Toykhan.Tugra.dll"
         printf '<doc />\n' > "$pkg/lib/$framework/Toykhan.Tugra.xml"
-        printf 'BSJB a debug file\n' > "$sym/lib/$framework/Toykhan.Tugra.pdb"
+        write_pdb "$sym/lib/$framework/Toykhan.Tugra.pdb"
     done
     printf 'MIT License\n' > "$pkg/LICENSE"
     printf '# Tugra\n' > "$pkg/PACKAGE-README.md"
     printf '<Types />\n' > "$sym/[Content_Types].xml"
+    printf '<Relationships />\n' > "$sym/_rels/.rels"
+    printf '<coreProperties />\n' > "$sym/package/services/metadata/core-properties/0123456789abcdef0123456789abcdef.psmdcp"
+    write_symbols_nuspec
 }
 
 # pack <folder> <package>: the folder as a zip file.
@@ -239,6 +261,43 @@ for framework in net8.0 net10.0; do
     case_package "a symbols package without the symbols of $framework is rejected" 1 "the symbols package has no lib/$framework/Toykhan.Tugra.pdb"
 done
 
+new_package
+printf 'x\n' > "$sym/private-notes.txt"
+case_package "another file in the symbols package is rejected" 1 "unexpected file in the symbols package: private-notes.txt"
+new_package
+printf 'x\n' > "$sym/lib/net8.0/Toykhan.Tugra.dll"
+case_package "a library in the symbols package is rejected" 1 "unexpected file in the symbols package: lib/net8.0/Toykhan.Tugra.dll"
+new_package
+rm "${sym:?}/Toykhan.Tugra.nuspec"
+case_package "a symbols package without a nuspec is rejected" 1 "the symbols package must have one .nuspec file at its root"
+new_package
+cp "$sym/Toykhan.Tugra.nuspec" "$sym/Second.nuspec"
+case_package "a symbols package with two nuspec files is rejected" 1 "the symbols package must have one .nuspec file at its root"
+new_package
+id=Toykhan.Other write_symbols_nuspec
+case_package "symbols of another id are rejected" 1 "the id of the symbols package is 'Toykhan.Other'"
+new_package
+version=9.9.9 write_symbols_nuspec
+case_package "symbols of another version are rejected" 1 "the version of the symbols package is '9.9.9'"
+new_package
+id=$secret write_symbols_nuspec
+pack_both
+TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a forbidden pattern in the id of the symbols is rejected" 1 "the id of the symbols package is '(not printed"
+check_absent "and that id is not printed" "$secret"
+for framework in net8.0 net10.0; do
+    new_package
+    printf 'x' > "$sym/lib/$framework/Toykhan.Tugra.pdb"
+    case_package "a file that is not a portable PDB is rejected ($framework)" 1 "lib/$framework/Toykhan.Tugra.pdb is not a portable PDB"
+    new_package
+    printf 'BSJB a debug file\n' > "$sym/lib/$framework/Toykhan.Tugra.pdb"
+    case_package "symbols without Source Link are rejected ($framework)" 1 "lib/$framework/Toykhan.Tugra.pdb has no Source Link"
+done
+new_package
+printf 'BSJB {"documents":{"/_/*":"%s"}}\n' "https://raw.githubusercontent.com/ToykhanDev/Toykhan.Tugra/${commit%7}8/*" \
+    > "$sym/lib/net10.0/Toykhan.Tugra.pdb"
+case_package "a Source Link to another commit is rejected" 1 "lib/net10.0/Toykhan.Tugra.pdb has no Source Link"
+
 # ---- forbidden patterns and paths of a machine --------------------------------------------------------------------------------
 
 new_package
@@ -260,7 +319,7 @@ TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in a file name is rejected" 1 "forbidden pattern in the name of a file of the package"
 check_absent "and the name is not printed" "$secret"
 new_package
-printf 'BSJB %s\n' "$secret" > "$sym/lib/net8.0/Toykhan.Tugra.pdb"
+write_pdb "$sym/lib/net8.0/Toykhan.Tugra.pdb" "$secret"
 pack_both
 TUGRA_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
 check "a forbidden pattern in the symbols package is rejected" 1 "forbidden pattern in the content of the symbols package"
@@ -283,7 +342,7 @@ new_package
 printf '<doc>/home/somebody/src</doc>\n' > "$pkg/lib/net8.0/Toykhan.Tugra.xml"
 case_package "a path of a machine in the documentation file is rejected" 1 "lib/net8.0/Toykhan.Tugra.xml has a path of a machine in it"
 new_package
-printf 'BSJB /home/somebody/src\n' > "$sym/lib/net10.0/Toykhan.Tugra.pdb"
+write_pdb "$sym/lib/net10.0/Toykhan.Tugra.pdb" /home/somebody/src
 case_package "a path of a machine in the symbols is rejected" 1 \
     "the symbols package: lib/net10.0/Toykhan.Tugra.pdb has a path of a machine in it"
 

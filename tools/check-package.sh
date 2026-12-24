@@ -12,7 +12,9 @@
 #      repository is that of the library, with a commit.
 #   3. The package has no dependency: no package (empty groups for the frameworks are allowed), no shared framework, no assembly of the
 #      framework.
-#   4. A symbols package (the same name with .snupkg) sits beside it and has the symbols of both frameworks.
+#   4. A symbols package (the same name with .snupkg) sits beside it. It has a nuspec with the id and the version of the package, the symbols of
+#      both frameworks and nothing else. Each .pdb is a portable PDB whose Source Link names the repository at the commit of the package, so a
+#      package that was built without the address of the repository (a clone that has no remote of GitHub) does not pass.
 #   5. No file name and no file content of either has a forbidden pattern (binary files too, read as bytes, and the libraries also with the
 #      zero bytes of their UTF-16 strings taken out, so that a string of the code is read as well).
 #   6. No file of either has the path of a machine in it: where the files of a person are (/home/, /Users/, /root/, C:\Users\) or where a build
@@ -38,6 +40,8 @@ set -u
 
 id_wanted=Toykhan.Tugra
 url_wanted=https://github.com/ToykhanDev/Toykhan.Tugra
+# Where Source Link says that the sources are: this, the commit of the package and a slash.
+sources_wanted=https://raw.githubusercontent.com/ToykhanDev/Toykhan.Tugra
 readme_wanted=PACKAGE-README.md
 
 usage() {
@@ -153,6 +157,12 @@ open_package() {
     fi
 }
 
+# nuspec_lines <file>: the nuspec with each tag on a line of its own, so that what is written on the line of another is read too.
+nuspec_lines() { tr -d '\r' < "$1" | sed 's/></>\n</g'; }
+
+# value <text of a nuspec> <tag>: what the first such tag holds.
+value() { printf '%s\n' "$1" | sed -n "s|.*<$2>\(.*\)</$2>.*|\1|p" | head -1; }
+
 # The paths of a machine that a file must not have in it, each as the form that a message names, a tab, and an extended regular expression that
 # finds it whatever the case, with either slash, and with any letter for a drive. The forms of Windows come first: a path such as C:\Users\x has
 # \Users\ in it too, which the general form finds, and the message names the first form that matches.
@@ -266,22 +276,22 @@ EOT
 # ---- 2 and 3: the nuspec ----------------------------------------------------------------------------------------------------
 
 version=""
+commit=""
 if [ -n "$nuspec" ]; then
-    # Each tag on a line of its own, so that what is written on the line of another is read too.
-    text=$(tr -d '\r' < "$nuspec" | sed 's/></>\n</g')
-    value() { printf '%s\n' "$text" | sed -n "s|.*<$1>\(.*\)</$1>.*|\1|p" | head -1; }
-    id=$(value id)
-    version=$(value version)
+    text=$(nuspec_lines "$nuspec")
+    id=$(value "$text" id)
+    version=$(value "$text" version)
 
     [ "$id" = "$id_wanted" ] || fail "the id of the package is '$(shown "$id")', not $id_wanted"
     [ -n "$version" ] || fail "the nuspec has no version"
-    [ "$(value authors)" = Toykhan ] || fail "the authors of the nuspec are not Toykhan"
+    [ "$(value "$text" authors)" = Toykhan ] || fail "the authors of the nuspec are not Toykhan"
     printf '%s\n' "$text" | grep -q -F '<license type="expression">MIT</license>' || fail "the license expression of the nuspec is not MIT"
-    [ "$(value readme)" = "$readme_wanted" ] || fail "the readme of the nuspec is not $readme_wanted"
+    [ "$(value "$text" readme)" = "$readme_wanted" ] || fail "the readme of the nuspec is not $readme_wanted"
 
     repository=$(printf '%s\n' "$text" | grep -E '<repository ' | head -1)
     printf '%s\n' "$repository" | grep -q -F "url=\"$url_wanted\"" || fail "the repository of the nuspec is not $url_wanted"
-    printf '%s\n' "$repository" | grep -q -E ' commit="[0-9a-f]{40}"' || fail "the repository of the nuspec names no commit"
+    commit=$(printf '%s\n' "$repository" | sed -n 's/.* commit="\([0-9a-f]\{40\}\)".*/\1/p')
+    [ -n "$commit" ] || fail "the repository of the nuspec names no commit"
 
     printf '%s\n' "$text" | grep -E '<dependency ' | sed 's/.* id="\([^"]*\)".*/\1/' | LC_ALL=C sort -u > "$work/dependencies"
     while IFS= read -r each; do
@@ -306,9 +316,48 @@ if [ "$symbols" = "$package" ] || [ ! -f "$symbols" ]; then
 else
     open_package "$symbols" "$work/symbols"
     symbol_files=$(names_of "$work/symbols")
+
+    symbol_nuspecs=$(printf '%s\n' "$symbol_files" | grep -E '^[^/]+\.nuspec$')
+    if [ "$(printf '%s\n' "$symbol_nuspecs" | grep -c .)" -ne 1 ]; then
+        fail "the symbols package must have one .nuspec file at its root"
+    elif [ -n "$nuspec" ]; then
+        symbol_text=$(nuspec_lines "$work/symbols/$symbol_nuspecs")
+        each=$(value "$symbol_text" id)
+        [ "$each" = "$id" ] || fail "the id of the symbols package is '$(shown "$each")', not that of the package"
+        each=$(value "$symbol_text" version)
+        [ "$each" = "$version" ] || fail "the version of the symbols package is '$(shown "$each")', not that of the package"
+    fi
+
+    pdbs=""
     for framework in net8.0 net10.0; do
-        has "$symbol_files" "lib/$framework/$id_wanted.pdb" || fail "the symbols package has no lib/$framework/$id_wanted.pdb"
+        pdb="lib/$framework/$id_wanted.pdb"
+        pdbs="$pdbs $pdb"
+        if ! has "$symbol_files" "$pdb"; then
+            fail "the symbols package has no $pdb"
+            continue
+        fi
+        [ "$(head -c 4 "$work/symbols/$pdb")" = BSJB ] || fail "$pdb is not a portable PDB"
+        # Without a commit there is nothing to look for, and the package has failed already.
+        if [ -n "$commit" ] && ! LC_ALL=C grep -a -q -F "$sources_wanted/$commit/" "$work/symbols/$pdb"; then
+            fail "$pdb has no Source Link to the repository at the commit of the package"
+        fi
     done
+
+    while IFS= read -r each; do
+        case "$each" in
+            '[Content_Types].xml' | _rels/.rels | package/services/metadata/core-properties/*.psmdcp) ;;
+            "$symbol_nuspecs") ;;
+            *)
+                case " $pdbs " in
+                    *" $each "*) ;;
+                    *) fail "unexpected file in the symbols package: $(shown_name "$symbol_files" "$each")" ;;
+                esac
+                ;;
+        esac
+    done <<EOT
+$symbol_files
+EOT
+
     scan "the symbols package" "$work/symbols"
 fi
 
