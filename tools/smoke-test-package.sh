@@ -60,8 +60,9 @@ export NUGET_PACKAGES NUGET_HTTP_CACHE_PATH NUGET_SCRATCH
 # No build server is left behind with files of the temporary folder open.
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
 
-# The package comes from the local source and nothing else does: a copy of the same name on nuget.org cannot take the place of the one that is
-# tested. What the SDK itself needs comes from nuget.org. A source that the person has switched off under one of these names is not left off. The paths are relative, so that no path of the system is written to a file.
+# The package comes from the local source and nothing else does: a copy of the same name on nuget.org cannot take the place of the one that
+# is tested. What the SDK itself needs comes from nuget.org. A source that the person has switched off under one of these names is not left
+# off. The paths are relative, so that no path of the system is written to a file.
 cat > NuGet.Config <<'EOT'
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
