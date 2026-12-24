@@ -15,12 +15,14 @@
 #      the package.
 #   6. Nothing switches a job or a step off or hides its failure: the only condition is that of the upload after a failure, and there is no
 #      continue-on-error, "||", "set +e", "shell:" or "defaults:", but for the "shell: bash" of the smoke test, which Windows needs.
-#   7. The head of each job, the list of its steps, its checkout and each step that builds, tests or checks are exactly the text that is
-#      written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text, but an
+#   7. The head of each job, the list of its steps, its checkout, its setup of .NET and each step that builds, tests, uploads or checks are
+#      exactly the text that is written here, so that a change of one of them is made in both files. The commit of a pinned action is not a part of that text, but an
 #      action is pinned to one commit in both workflows.
 #   8. The jobs pack and package-smoke of ci.yml pack the library, check the package and try it on three systems.
 #   9. release.yml runs on a tag v* only. The job verify builds, tests, packs and checks; publish waits for it and for the environment "nuget",
 #      builds nothing and alone has the key; github-release alone may write, and makes a draft.
+#  10. .github/workflows has ci.yml and release.yml alone, and what either has outside "jobs:" (name, triggers, permissions, concurrency, env)
+#      is exactly the text that is written here.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -91,6 +93,57 @@ step_list() { job_lines "$1" "$2" | grep -E '^      -( |$)' | without_pins; }
 # checkout_lines <workflow file> <job>: the lines of the steps that check the repository out.
 checkout_lines() {
     job_lines "$1" "$2" | grep -v '^[[:space:]]*$' | awk '/^      -( |$)/ { inside = /uses: actions\/checkout@/ } inside' | without_pins
+}
+
+# uses_lines <workflow file> <job> <action>: the lines of the steps that begin with the use of an action.
+uses_lines() {
+    job_lines "$1" "$2" | grep -v '^[[:space:]]*$' |
+        FIRST="      - uses: $3@" awk '/^      -( |$)/ { inside = index($0, ENVIRON["FIRST"]) == 1 } inside' | without_pins
+}
+
+# outside_jobs <workflow file>: the lines that are not in "jobs:", wherever in the file they stand, without blank lines and comments.
+outside_jobs() { code_lines "$1" | awk '/^[^ ]/ { in_jobs = ($0 == "jobs:") } !in_jobs && NF'; }
+
+# problems_folder <folder of the workflows>
+problems_folder() {
+    [ "$(LC_ALL=C ls -A "$1")" = $'ci.yml\nrelease.yml' ] || echo "there is a workflow other than ci.yml and release.yml"
+}
+
+# problems_outside_ci <ci.yml>
+problems_outside_ci() {
+    same "what ci.yml has outside its jobs" "$(outside_jobs "$1")" <<'EOT'
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+EOT
+}
+
+# problems_outside_release <release.yml>
+problems_outside_release() {
+    same "what release.yml has outside its jobs" "$(outside_jobs "$1")" <<'EOT'
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+EOT
 }
 
 # same <what it is> <the text that is there>: compares with the text on stdin.
@@ -164,6 +217,22 @@ EOT
         with:
           fetch-depth: 0
           persist-credentials: false
+EOT
+    same "the setup of .NET of the job build-test" "$(uses_lines "$1" build-test actions/setup-dotnet)" <<'EOT'
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+EOT
+    same "the step of the upload" "$(step_lines "$1" build-test 'name: Upload the crash and hang data of the tests' | without_pins)" <<'EOT'
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@<pin>
+        with:
+          name: test-blame-${{ matrix.name }}
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
 EOT
     same "the step of the build" "$(step_lines "$1" build-test 'name: Build')" <<'EOT'
       - name: Build
@@ -271,6 +340,11 @@ EOT
           fi
           bash tools/check-forbidden.sh --range "$RANGE"
           bash tools/check-forbidden.sh --all
+EOT
+    same "the setup of .NET of the job policy" "$(uses_lines "$1" policy actions/setup-dotnet)" <<'EOT'
+      - uses: actions/setup-dotnet@<pin>
+        with:
+          global-json-file: global.json
 EOT
     same "the step of the dependency licenses" "$(step_lines "$1" policy 'name: Dependency licenses')" <<'EOT'
       - name: Dependency licenses
@@ -583,6 +657,9 @@ expect "a block that is an item of a list keeps its lines that start with #" "$(
 
 # ---- the file as it is ------------------------------------------------------------------------------------------------------------
 
+expect "there are two workflows" "$(problems_folder "$root/.github/workflows")"
+expect "what ci.yml has outside its jobs is as written" "$(problems_outside_ci "$ci")"
+expect "what release.yml has outside its jobs is as written" "$(problems_outside_release "$release")"
 expect "the actions of the workflow are pinned" "$(problems_pins "$ci")"
 expect "the token only reads and no checkout keeps the credentials" "$(problems_rights "$ci")"
 expect "the job build-test keeps its rules" "$(problems_build "$ci")"
@@ -692,6 +769,23 @@ broken "a smoke test of one framework is found" 's|artifacts/packages net8.0 net
 broken "a smoke test that does not wait for the package is found" '/needs: pack/d' problems_smoke "the job package-smoke"
 broken "a shell of bash in another step is found" 's|^      - name: Hook tests$|&\n        shell: bash|' problems_guard "shell of its own"
 
+broken "a variable for every shell is found" 's|^  DOTNET_NOLOGO: "true"$|&\n  BASH_ENV: tools/x.sh|' \
+    problems_outside_ci "outside its jobs"
+broken "a top-level key after the jobs is found" '$a env:\n  BASH_ENV: tools/x.sh' problems_outside_ci "outside its jobs"
+broken "an upload of another folder is found" 's|path: \$\{\{ runner.temp \}\}/test-results|path: /home/runner|' \
+    problems_build "the step of the upload"
+broken "a setup of .NET of the build with another input is found" \
+    '0,/global-json-file: global.json/s|^          global-json-file: global.json$|&\n          source-url: https://example.com/feed|' \
+    problems_build "the setup of .NET of the job build-test"
+broken "a setup of .NET of the policy with another input is found" \
+    '/^  policy:$/,$s|^          global-json-file: global.json$|&\n          source-url: https://example.com/feed|' \
+    problems_policy "the setup of .NET of the job policy"
+
+mkdir -p "$work/workflows"
+cp "$ci" "$release" "$work/workflows/"
+printf 'on: pull_request_target\n' > "$work/workflows/other.yml"
+expect "a third workflow is found" "$(problems_folder "$work/workflows")" "a workflow other than"
+
 # broken_release <description> <sed program that changes release.yml> <function that looks> <text that it must find>
 broken_release() {
     sed -E "$2" "$release" > "$copy"
@@ -721,6 +815,14 @@ broken_release "a build beside the key is found" 's|^      - name: Push to nuget
 broken_release "a release that is not a draft is found" 's| --draft | |' problems_draft "the job github-release"
 broken_release "an action of the release by a branch is found" 's|(uses: actions/download-artifact@)[0-9a-f]{40}|\1main|' \
     problems_pins "an action is not pinned by a commit"
+
+broken_release "a variable for the shell of the key is found" 's|^  DOTNET_NOLOGO: "true"$|&\n  BASH_ENV: tools/x.sh|' \
+    problems_outside_release "outside its jobs"
+broken_release "a token given to every job is found" 's|^  DOTNET_NOLOGO: "true"$|&\n  T: ${{ github.token }}|' \
+    problems_outside_release "outside its jobs"
+broken_release "a release that stops a running release is found" 's|cancel-in-progress: false|cancel-in-progress: true|' \
+    problems_outside_release "outside its jobs"
+broken_release "two releases at the same time are found" '/^concurrency:$/,+2d' problems_outside_release "outside its jobs"
 
 sed -E 's|(uses: actions/checkout@)[0-9a-f]{40}|\10000000000000000000000000000000000000000|' "$release" > "$copy"
 expect "an action that is pinned to two commits is found" "$(problems_one_commit "$ci" "$copy")" "pinned to two commits"
