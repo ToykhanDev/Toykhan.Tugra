@@ -404,7 +404,7 @@ git reset -q --hard "$base"
 mkdir -p "$work/ignores/out" "$work/ignores/samples/Sample/out" "$work/ignores/src/Lib/bin" "$work/ignores/artifacts/packages"
 git -C "$work/ignores" init -q
 cp "$root/.gitignore" "$work/ignores/.gitignore"
-run git -C "$work/ignores" check-ignore -q out/hello.pdf
+run git -C "$work/ignores" check-ignore -q out/sample.png
 check "the folder out/ at the root is ignored" 0
 run git -C "$work/ignores" check-ignore -q samples/Sample/out/data.txt
 check "a folder called out below the root is not ignored" 1
@@ -949,17 +949,42 @@ assets_dir=src/Toykhan.Tugra/obj
 mkdir -p "$assets_dir"
 
 # write_assets <framework reference or nothing> <dependency>...
+# A dependency is an id, which is written as "<id> >= 1.0.0", or a whole entry ("<id> > 2.0.0"). Each one is private (PrivateAssets="all",
+# "suppressParent": "All") unless the id ends in ":open". The frameworks are net8.0 and net10.0, with the same dependencies.
 write_assets() {
     framework=$1; shift
     {
         printf '{\n  "libraries": {\n'
         printf '    "Some.Sibling/1.0.0": {\n      "type": "project"\n    }\n  },\n'
-        printf '  "projectFileDependencyGroups": {\n    "net8.0": [\n'
-        for dependency in "$@"; do printf '      "%s >= 1.0.0",\n' "$dependency"; done
-        printf '      "Some.Sibling >= 1.0.0"\n    ]\n  },\n'
-        printf '  "project": {\n    "frameworks": {\n      "net8.0": {\n        "frameworkReferences": {\n'
-        if [ -n "$framework" ]; then printf '          "%s": {\n            "privateAssets": "none"\n          },\n' "$framework"; fi
-        printf '          "Microsoft.NETCore.App": {\n            "privateAssets": "all"\n          }\n        }\n      }\n    }\n  }\n}\n'
+        printf '  "projectFileDependencyGroups": {\n'
+        for tfm in net10.0 net8.0; do
+            printf '    "%s": [\n' "$tfm"
+            for dependency in "$@"; do
+                case $dependency in
+                    *' '*) printf '      "%s",\n' "${dependency%:open}" ;;
+                    *) printf '      "%s >= 1.0.0",\n' "${dependency%:open}" ;;
+                esac
+            done
+            printf '      "Some.Sibling >= 1.0.0"\n    ]%s\n' "$([ "$tfm" = net10.0 ] && echo ,)"
+        done
+        printf '  },\n  "project": {\n    "frameworks": {\n'
+        for tfm in net10.0 net8.0; do
+            printf '      "%s": {\n        "dependencies": {\n' "$tfm"
+            for dependency in "$@"; do
+                id=${dependency%:open}; id=${id%% *}
+                printf '          "%s": {\n' "$id"
+                # "open_in" opens a dependency in one framework only.
+                if [ "${dependency%:open}" = "$dependency" ] && [ "${open_in:-}" != "$tfm $id" ]; then
+                    printf '            "suppressParent": "All",\n'
+                fi
+                printf '            "target": "Package",\n            "version": "[1.0.0, )"\n          },\n'
+            done
+            printf '        },\n        "frameworkReferences": {\n'
+            if [ -n "$framework" ]; then printf '          "%s": {\n            "privateAssets": "none"\n          },\n' "$framework"; fi
+            printf '          "Microsoft.NETCore.App": {\n            "privateAssets": "all"\n          }\n        }\n      }%s\n' \
+                "$([ "$tfm" = net10.0 ] && echo ,)"
+        done
+        printf '    }\n  }\n}\n'
     } > "$assets_dir/project.assets.json"
 }
 
@@ -970,6 +995,21 @@ check "the build tools alone pass the dependency check" 0
 write_assets "" Nerdbank.GitVersioning Some.Runtime.Package
 run bash tools/check-licenses.sh
 check "a runtime package is rejected by name" 1 "Some.Runtime.Package"
+
+write_assets "" Nerdbank.GitVersioning:open Microsoft.CodeAnalysis.PublicApiAnalyzers
+run bash tools/check-licenses.sh
+check "a build tool that is not private is rejected by name" 1 'Nerdbank.GitVersioning is not PrivateAssets="all"'
+check_absent "and the private one beside it is not" "Microsoft.CodeAnalysis.PublicApiAnalyzers"
+
+open_in="net8.0 Nerdbank.GitVersioning" write_assets "" Nerdbank.GitVersioning
+run bash tools/check-licenses.sh
+check "a build tool that is private for one framework only is rejected" 1 'Nerdbank.GitVersioning is not PrivateAssets="all" (net8.0)'
+
+for entry in "Some.Range.Package > 2.0.0" "Some.Range.Package <= 2.0.3" "Some.Range.Package < 2.0.3" "Some.Range.Package > 2.0.0 < 2.0.3"; do
+    write_assets "" Nerdbank.GitVersioning "$entry"
+    run bash tools/check-licenses.sh
+    check "a runtime package is seen when it is written as '$entry'" 1 "Some.Range.Package"
+done
 
 write_assets Microsoft.AspNetCore.App Nerdbank.GitVersioning
 run bash tools/check-licenses.sh
