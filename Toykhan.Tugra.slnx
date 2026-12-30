@@ -2,6 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/Toykhan.Tugra/Toykhan.Tugra.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleSheet/SampleSheet.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Toykhan.Tugra.Tests/Toykhan.Tugra.Tests.csproj" />
   </Folder>

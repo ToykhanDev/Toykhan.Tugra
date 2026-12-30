@@ -1,5 +1,5 @@
 # Build tools referenced by the library project. They are not dependencies of the published package
-# (PrivateAssets="all"), so the MIT rule for runtime dependencies does not apply to them.
+# (PrivateAssets="all"), so the rule that the library may have no runtime dependency is not broken by them.
 # One package id per line.
 Nerdbank.GitVersioning
 Microsoft.CodeAnalysis.PublicApiAnalyzers

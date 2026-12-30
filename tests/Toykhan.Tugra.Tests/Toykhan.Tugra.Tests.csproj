@@ -9,12 +9,21 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- An independent encoder that the tests compare with, through its public API only. -->
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <!-- An independent reader (Apache-2.0) that reads back what the library writes, through its public API only. -->
+    <PackageReference Include="ZXing.Net" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Toykhan.Tugra\Toykhan.Tugra.csproj" />
+  </ItemGroup>
+
+  <!-- The content of the sample sheet, so that its codes are read back like all others. -->
+  <ItemGroup>
+    <Compile Include="..\..\samples\SampleSheet\Sheet.cs" Link="Samples\Sheet.cs" />
   </ItemGroup>
 
   <ItemGroup>

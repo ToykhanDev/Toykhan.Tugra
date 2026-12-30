@@ -10,3 +10,83 @@ Toykhan.Tugra.CodeColor.CodeColor() -> void
 Toykhan.Tugra.CodeColor.CodeColor(byte R, byte G, byte B, byte A = 255) -> void
 Toykhan.Tugra.CodeColor.R.get -> byte
 Toykhan.Tugra.CodeColor.R.init -> void
+Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.High = 3 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Low = 0 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Medium = 1 -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrErrorCorrection.Quartile = 2 -> Toykhan.Tugra.QrErrorCorrection
+static Toykhan.Tugra.QrCode.Encode(string! text, Toykhan.Tugra.QrOptions? options = null) -> Toykhan.Tugra.QrCode!
+static Toykhan.Tugra.QrCode.Encode(System.ReadOnlySpan<byte> data, Toykhan.Tugra.QrOptions? options = null) -> Toykhan.Tugra.QrCode!
+Toykhan.Tugra.QrCode
+Toykhan.Tugra.QrCode.ErrorCorrection.get -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrCode.IsDark(int x, int y) -> bool
+Toykhan.Tugra.QrCode.Mask.get -> int
+Toykhan.Tugra.QrCode.Size.get -> int
+Toykhan.Tugra.QrCode.Version.get -> int
+Toykhan.Tugra.QrOptions
+Toykhan.Tugra.QrOptions.ErrorCorrection.get -> Toykhan.Tugra.QrErrorCorrection
+Toykhan.Tugra.QrOptions.ErrorCorrection.init -> void
+Toykhan.Tugra.QrOptions.Mask.get -> int?
+Toykhan.Tugra.QrOptions.Mask.init -> void
+Toykhan.Tugra.QrOptions.MaxVersion.get -> int
+Toykhan.Tugra.QrOptions.MaxVersion.init -> void
+Toykhan.Tugra.QrOptions.MinVersion.get -> int
+Toykhan.Tugra.QrOptions.MinVersion.init -> void
+static Toykhan.Tugra.Code128.Encode(string! text) -> Toykhan.Tugra.Code128!
+Toykhan.Tugra.Code128
+Toykhan.Tugra.LinearBarcode
+Toykhan.Tugra.LinearBarcode.ModuleCount.get -> int
+Toykhan.Tugra.LinearBarcode.QuietZoneLeft.get -> int
+Toykhan.Tugra.LinearBarcode.QuietZoneRight.get -> int
+Toykhan.Tugra.LinearBarcode.Text.get -> string!
+Toykhan.Tugra.LinearBarcode.Widths.get -> System.Collections.Generic.IReadOnlyList<int>!
+static Toykhan.Tugra.Ean13.Encode(string! digits) -> Toykhan.Tugra.Ean13!
+Toykhan.Tugra.Ean13
+Toykhan.Tugra.Ean13.Digits.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Tugra.Ean13Digit>!
+Toykhan.Tugra.Ean13Digit
+Toykhan.Tugra.Ean13Digit.Digit.get -> char
+Toykhan.Tugra.Ean13Digit.Digit.init -> void
+Toykhan.Tugra.Ean13Digit.Ean13Digit() -> void
+Toykhan.Tugra.Ean13Digit.Ean13Digit(char Digit, int Module) -> void
+Toykhan.Tugra.Ean13Digit.Module.get -> int
+Toykhan.Tugra.Ean13Digit.Module.init -> void
+static Toykhan.Tugra.CodeColor.Black.get -> Toykhan.Tugra.CodeColor
+static Toykhan.Tugra.CodeColor.White.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Pixel = 0 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Point = 1 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Millimetre = 2 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Centimetre = 3 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgUnit.Inch = 4 -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgOptions
+Toykhan.Tugra.SvgOptions.QuietZone.get -> int?
+Toykhan.Tugra.SvgOptions.QuietZone.init -> void
+Toykhan.Tugra.SvgOptions.ModuleSize.get -> double?
+Toykhan.Tugra.SvgOptions.ModuleSize.init -> void
+Toykhan.Tugra.SvgOptions.Unit.get -> Toykhan.Tugra.SvgUnit
+Toykhan.Tugra.SvgOptions.Unit.init -> void
+Toykhan.Tugra.SvgOptions.BarHeight.get -> int?
+Toykhan.Tugra.SvgOptions.BarHeight.init -> void
+Toykhan.Tugra.SvgOptions.Foreground.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgOptions.Foreground.init -> void
+Toykhan.Tugra.SvgOptions.Background.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.SvgOptions.Background.init -> void
+Toykhan.Tugra.QrCode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
+Toykhan.Tugra.QrCode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
+Toykhan.Tugra.LinearBarcode.ToSvg(Toykhan.Tugra.SvgOptions? options = null) -> string!
+Toykhan.Tugra.LinearBarcode.WriteSvg(System.IO.Stream! stream, Toykhan.Tugra.SvgOptions? options = null) -> void
+Toykhan.Tugra.PngOptions
+Toykhan.Tugra.PngOptions.ModulePixels.get -> int
+Toykhan.Tugra.PngOptions.ModulePixels.init -> void
+Toykhan.Tugra.PngOptions.QuietZone.get -> int?
+Toykhan.Tugra.PngOptions.QuietZone.init -> void
+Toykhan.Tugra.PngOptions.BarHeight.get -> int?
+Toykhan.Tugra.PngOptions.BarHeight.init -> void
+Toykhan.Tugra.PngOptions.Foreground.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.PngOptions.Foreground.init -> void
+Toykhan.Tugra.PngOptions.Background.get -> Toykhan.Tugra.CodeColor
+Toykhan.Tugra.PngOptions.Background.init -> void
+Toykhan.Tugra.QrCode.ToPng(Toykhan.Tugra.PngOptions? options = null) -> byte[]!
+Toykhan.Tugra.QrCode.WritePng(System.IO.Stream! stream, Toykhan.Tugra.PngOptions? options = null) -> void
+Toykhan.Tugra.LinearBarcode.ToPng(Toykhan.Tugra.PngOptions? options = null) -> byte[]!
+Toykhan.Tugra.LinearBarcode.WritePng(System.IO.Stream! stream, Toykhan.Tugra.PngOptions? options = null) -> void

@@ -16,6 +16,7 @@
     <Authors>Toykhan</Authors>
     <Copyright>Copyright (c) 2026 Toykhan</Copyright>
     <Description>QR code, Code 128 and EAN-13 encoder with SVG and PNG output. No dependencies.</Description>
+    <PackageReadmeFile>PACKAGE-README.md</PackageReadmeFile>
     <PackageTags>qr qrcode barcode code128 ean13 svg png</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/ToykhanDev/Toykhan.Tugra</PackageProjectUrl>
@@ -39,6 +40,7 @@
 
   <ItemGroup>
     <None Include="..\..\LICENSE" Pack="true" PackagePath="/" />
+    <None Include="PACKAGE-README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>
