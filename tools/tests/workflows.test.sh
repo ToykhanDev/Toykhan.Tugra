@@ -818,17 +818,23 @@ broken_version() {
 }
 
 broken_version "a version.json without the switch is found" '{ "version": "0.1.0" }' "setVersionVariables off"
-broken_version "version variables that are switched on are found" '{ "cloudBuild": { "setVersionVariables": true } }' "setVersionVariables off"
+broken_version "version variables that are switched on are found" \
+    '{ "version": "0.1.0", "cloudBuild": { "setVersionVariables": true } }' "setVersionVariables off"
 broken_version "all the variables of the build switched on are found" \
-    '{ "cloudBuild": { "setVersionVariables": false, "setAllVariables": true } }' "setVersionVariables off"
+    '{ "version": "0.1.0", "cloudBuild": { "setVersionVariables": false, "setAllVariables": true } }' \
+    "setVersionVariables off"
 broken_version "a second cloudBuild that undoes the first is found" \
     '{ "cloudBuild": { "setVersionVariables": false }, "cloudBuild": {} }' "cloudBuild twice"
+broken_version "a second cloudBuild in other capitals is found" \
+    '{ "version": "0.1.0", "cloudBuild": { "setVersionVariables": false }, "CloudBuild": {} }' "cloudBuild twice"
 sound='{ "version": "0.1.0", "cloudBuild": { "setVersionVariables": false } }'
 broken_version "a switch that is a line comment is found" \
     $'{\n  "version": "0.1.0",\n  // "cloudBuild": { "setVersionVariables": false },\n  "nugetPackageVersion": { "semVer": 2 }\n}' \
     "setVersionVariables off"
 broken_version "a switch inside a block comment is found" \
     '{ "version": "0.1.0", /* "cloudBuild": { "setVersionVariables": false }, */ "inherit": false }' "setVersionVariables off"
+broken_version "a switch in a comment before the object is found" \
+    '/* { "version": "0.1.0", "cloudBuild": { "setVersionVariables": false } } */ { "version": "0.1.0" }' "setVersionVariables off"
 broken_version "a switch under another object is found" \
     '{ "version": "0.1.0", "release": { "cloudBuild": { "setVersionVariables": false } } }' "setVersionVariables off"
 broken_version "a second version.json in a folder of the sources is found" "$sound" "another version file" src/version.json
