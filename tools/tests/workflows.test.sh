@@ -23,6 +23,8 @@
 #      environment "nuget", builds nothing and alone has the key; github-release alone may write, and makes a draft.
 #  10. .github/workflows has ci.yml and release.yml alone, and what either has outside "jobs:" (name, triggers, permissions, concurrency, env)
 #      is exactly the text that is written here.
+#  11. version.json has "cloudBuild": { "setVersionVariables": false } and nothing else under "cloudBuild", so that a build on GitHub Actions does
+#      not write the version into GITHUB_ENV (each target framework would write to the one file, at the same time).
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -30,6 +32,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 ci="$root/.github/workflows/ci.yml"
 release="$root/.github/workflows/release.yml"
+version="$root/version.json"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -624,6 +627,18 @@ problems_draft() {
 EOT
 }
 
+# problems_version <version.json>: Nerdbank.GitVersioning must not give the version to the steps that come after the build. The file is compared
+# without its white space, and "cloudBuild" is there once: of two keys of one name the later counts.
+problems_version() {
+    local text
+    text=$(tr -d '[:space:]' < "$1")
+    case "$text" in
+        *'"cloudBuild":{"setVersionVariables":false}'*) ;;
+        *) echo "version.json does not switch setVersionVariables off" ;;
+    esac
+    [ "$(printf '%s\n' "$text" | grep -o -i -F '"cloudBuild"' | wc -l)" -le 1 ] || echo "version.json has cloudBuild twice"
+}
+
 # expect <description> <the problems that were found, one a line> <text that the problems must contain, or nothing for none>
 expect() {
     local description=$1 found=$2 wanted=${3:-}
@@ -678,6 +693,7 @@ expect "the release runs on a tag, with its rights and secrets where they belong
 expect "the job verify keeps its rules" "$(problems_verify "$release")"
 expect "the job publish keeps its rules" "$(problems_publish "$release")"
 expect "the job github-release keeps its rules" "$(problems_draft "$release")"
+expect "a build on GitHub does not write the version into GITHUB_ENV" "$(problems_version "$version")"
 
 # ---- a break of each rule is found ------------------------------------------------------------------------------------------------
 
@@ -784,6 +800,19 @@ broken "a setup of .NET of the build with another input is found" \
 broken "a setup of .NET of the policy with another input is found" \
     '/^  policy:$/,$s|^          global-json-file: global.json$|&\n          source-url: https://example.com/feed|' \
     problems_policy "the setup of .NET of the job policy"
+
+# broken_version <description> <text of version.json> <text that must be found>
+broken_version() {
+    printf '%s\n' "$2" > "$work/version.json"
+    expect "$1" "$(problems_version "$work/version.json")" "$3"
+}
+
+broken_version "a version.json without the switch is found" '{ "version": "0.1.0" }' "setVersionVariables off"
+broken_version "version variables that are switched on are found" '{ "cloudBuild": { "setVersionVariables": true } }' "setVersionVariables off"
+broken_version "all the variables of the build switched on are found" \
+    '{ "cloudBuild": { "setVersionVariables": false, "setAllVariables": true } }' "setVersionVariables off"
+broken_version "a second cloudBuild that undoes the first is found" \
+    '{ "cloudBuild": { "setVersionVariables": false }, "cloudBuild": {} }' "cloudBuild twice"
 
 mkdir -p "$work/workflows"
 cp "$ci" "$release" "$work/workflows/"
