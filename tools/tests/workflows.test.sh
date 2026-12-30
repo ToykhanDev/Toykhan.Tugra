@@ -23,8 +23,9 @@
 #      environment "nuget", builds nothing and alone has the key; github-release alone may write, and makes a draft.
 #  10. .github/workflows has ci.yml and release.yml alone, and what either has outside "jobs:" (name, triggers, permissions, concurrency, env)
 #      is exactly the text that is written here.
-#  11. version.json has "cloudBuild": { "setVersionVariables": false } and nothing else under "cloudBuild", so that a build on GitHub Actions does
-#      not write the version into GITHUB_ENV (each target framework would write to the one file, at the same time).
+#  11. version.json of the root has "cloudBuild": { "setVersionVariables": false } right after "version" and nothing else under "cloudBuild", and
+#      there is no other version.json or version.txt, so that a build on GitHub Actions does not write the version into GITHUB_ENV (each target
+#      framework would write to the one file, at the same time).
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -32,7 +33,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 ci="$root/.github/workflows/ci.yml"
 release="$root/.github/workflows/release.yml"
-version="$root/version.json"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -627,16 +627,20 @@ problems_draft() {
 EOT
 }
 
-# problems_version <version.json>: Nerdbank.GitVersioning must not give the version to the steps that come after the build. The file is compared
-# without its white space, and "cloudBuild" is there once: of two keys of one name the later counts.
+# problems_version <folder of the repository>: Nerdbank.GitVersioning must not give the version to the steps that come after the build. The
+# version.json of the root is compared without its white space, from its first character, so that a switch in a comment or under another object
+# does not count; "cloudBuild" is there once, because of two keys of one name the later counts. A project takes the nearest version file above
+# it, so there is no other version.json or version.txt (in any capitals: Windows and macOS read those too).
 problems_version() {
-    local text
-    text=$(tr -d '[:space:]' < "$1")
-    case "$text" in
-        *'"cloudBuild":{"setVersionVariables":false}'*) ;;
-        *) echo "version.json does not switch setVersionVariables off" ;;
-    esac
+    local text other
+    text=$(tr -d '[:space:]' < "$1/version.json")
+    printf '%s\n' "$text" |
+        grep -q -E '^\{("\$schema":"[^"]*",)?"version":"[^"]*","cloudBuild":\{"setVersionVariables":false\}[,}]' ||
+        echo "version.json does not switch setVersionVariables off"
     [ "$(printf '%s\n' "$text" | grep -o -i -F '"cloudBuild"' | wc -l)" -le 1 ] || echo "version.json has cloudBuild twice"
+    other=$(cd "$1" && find . \( -name .git -o -name bin -o -name obj \) -prune -o \( -iname version.json -o -iname version.txt \) \
+        ! -path ./version.json -print)
+    [ -z "$other" ] || printf '%s\n' "$other" | sed 's/^/another version file: /'
 }
 
 # expect <description> <the problems that were found, one a line> <text that the problems must contain, or nothing for none>
@@ -693,7 +697,7 @@ expect "the release runs on a tag, with its rights and secrets where they belong
 expect "the job verify keeps its rules" "$(problems_verify "$release")"
 expect "the job publish keeps its rules" "$(problems_publish "$release")"
 expect "the job github-release keeps its rules" "$(problems_draft "$release")"
-expect "a build on GitHub does not write the version into GITHUB_ENV" "$(problems_version "$version")"
+expect "a build on GitHub does not write the version into GITHUB_ENV" "$(problems_version "$root")"
 
 # ---- a break of each rule is found ------------------------------------------------------------------------------------------------
 
@@ -801,10 +805,16 @@ broken "a setup of .NET of the policy with another input is found" \
     '/^  policy:$/,$s|^          global-json-file: global.json$|&\n          source-url: https://example.com/feed|' \
     problems_policy "the setup of .NET of the job policy"
 
-# broken_version <description> <text of version.json> <text that must be found>
+# broken_version <description> <text of version.json> <text that must be found> [a second file, with a version.json that has no switch]
 broken_version() {
-    printf '%s\n' "$2" > "$work/version.json"
-    expect "$1" "$(problems_version "$work/version.json")" "$3"
+    local folder
+    folder=$(mktemp -d "$work/version.XXXXXX")
+    printf '%s\n' "$2" > "$folder/version.json"
+    if [ -n "${4:-}" ]; then
+        mkdir -p "$folder/$(dirname "$4")"
+        printf '{ "version": "0.1.0" }\n' > "$folder/$4"
+    fi
+    expect "$1" "$(problems_version "$folder")" "$3"
 }
 
 broken_version "a version.json without the switch is found" '{ "version": "0.1.0" }' "setVersionVariables off"
@@ -813,6 +823,17 @@ broken_version "all the variables of the build switched on are found" \
     '{ "cloudBuild": { "setVersionVariables": false, "setAllVariables": true } }' "setVersionVariables off"
 broken_version "a second cloudBuild that undoes the first is found" \
     '{ "cloudBuild": { "setVersionVariables": false }, "cloudBuild": {} }' "cloudBuild twice"
+sound='{ "version": "0.1.0", "cloudBuild": { "setVersionVariables": false } }'
+broken_version "a switch that is a line comment is found" \
+    $'{\n  "version": "0.1.0",\n  // "cloudBuild": { "setVersionVariables": false },\n  "nugetPackageVersion": { "semVer": 2 }\n}' \
+    "setVersionVariables off"
+broken_version "a switch inside a block comment is found" \
+    '{ "version": "0.1.0", /* "cloudBuild": { "setVersionVariables": false }, */ "inherit": false }' "setVersionVariables off"
+broken_version "a switch under another object is found" \
+    '{ "version": "0.1.0", "release": { "cloudBuild": { "setVersionVariables": false } } }' "setVersionVariables off"
+broken_version "a second version.json in a folder of the sources is found" "$sound" "another version file" src/version.json
+broken_version "a version.txt in a folder of the sources is found" "$sound" "another version file" src/version.txt
+broken_version "a second version file with other capitals is found" "$sound" "another version file" src/Version.json
 
 mkdir -p "$work/workflows"
 cp "$ci" "$release" "$work/workflows/"
