@@ -87,8 +87,8 @@ File.WriteAllBytes(Path.Combine(folder, "book.png"), barcode.ToPng());
 File.WriteAllText(Path.Combine(folder, "number.txt"), barcode.Text);
 ```
 
-The bars of an EAN-13 barcode are 69 modules high unless `BarHeight` is set. The written forms have the bars only: the digits for a person to read are not drawn, as that takes a font. All
-bars are alike; the guard bars are not longer.
+The bars of an EAN-13 barcode are 69 modules high unless `BarHeight` is set. The written forms have the bars only: the
+digits for a person to read are not drawn, as that takes a font. All bars are alike; the guard bars are not longer.
 
 ## Drawing the codes yourself
 
